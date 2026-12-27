@@ -237,7 +237,15 @@ export async function getSongDetail(id: number): Promise<
 }
 
 export type WeekRow = { id: number; year: number; week: number };
-export type ChartRow = { id: number; name: string; kind: string; active: boolean; year: number; form_active_date: string | null; to_active_date: string | null };
+export type ChartRow = { id: number; name: string; owner_name: string | null; kind: string; active: boolean; year: number; form_active_date: string | null; to_active_date: string | null };
+export type YearRow = { year: number; starts_on: string | null; ends_on: string | null; label: string | null };
+
+export async function getYears(): Promise<YearRow[]> {
+  const supabase = getSupabase(); if (!supabase) return [];
+  const { data } = await supabase.from("years").select("year, starts_on, ends_on, label")
+    .order("year", { ascending: false });
+  return (data ?? []) as YearRow[];
+}
 
 export async function getWeeks(): Promise<WeekRow[]> {
   const supabase = getSupabase(); if (!supabase) return [];
@@ -277,7 +285,7 @@ export async function getCharts() {
   const supabase = getSupabase();
   if (!supabase) return { status: "not-configured" as const };
   const { data, error } = await supabase.from("charts")
-    .select("id, name, kind, active, year, form_active_date, to_active_date")
+    .select("id, name, owner_name, kind, active, year, form_active_date, to_active_date")
     .order("year", { ascending: false }).order("name");
   if (error) return { status: "error" as const, message: error.message };
   return { status: "ok" as const, charts: (data ?? []) as ChartRow[] };
@@ -287,7 +295,7 @@ export async function getChartDetail(id: number, year?: number, week?: number) {
   const supabase = getSupabase();
   if (!supabase) return { status: "not-configured" as const };
   const { data: chart, error } = await supabase.from("charts")
-    .select("id, name, kind, active, year, form_active_date, to_active_date").eq("id", id).maybeSingle();
+    .select("id, name, owner_name, kind, active, year, form_active_date, to_active_date").eq("id", id).maybeSingle();
   if (error) return { status: "error" as const, message: error.message };
   if (!chart) return { status: "not-found" as const };
   const weeks = (await getWeeks()).filter((w) => w.year === (chart as ChartRow).year);
