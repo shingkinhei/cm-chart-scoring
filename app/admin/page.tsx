@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase";
+import ForumImport from "./ForumImport";
 
 const ADMIN_EMAIL = "shingkinhei@gmail.com";
 const MAX_ROWS = 20;
@@ -621,6 +622,16 @@ export default function AdminPage() {
         )}
       </section>
 
+
+      <ForumImport
+        supabase={supabase}
+        charts={charts}
+        artists={artists}
+        songs={songs}
+        defaultYear={selectedWeek?.year ?? now.getFullYear()}
+        defaultWeek={selectedWeek ? Math.min(53, selectedWeek.week + 1) : 1}
+        onImported={async () => { await Promise.all([loadBase(), loadWeekCharts()]); }}
+      />
 
       <section className="admin-card">
         <h2>歌手分類</h2>

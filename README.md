@@ -57,3 +57,33 @@ npm run dev
 | `week_charts` | 每週邊啲榜有交／欠交 |
 | `weekly_scores` / `weekly_ranking` | 每週總分同排名（含同分排序） |
 | `annual_song_scores` / `annual_artist_scores` | 年度累計 |
+
+## 論壇導入／爬蟲
+
+數據來源係論壇 **fid=28 成員榜發佈區**各成員自己嘅年度帖（標題格式「榜名 年份」，
+例如 `SSN Chart 2026`）；fid=19 聯榜帖係人手整理，唔依賴佢做來源。
+
+管理員頁（`/admin`）「論壇導入」有兩種模式：
+
+- **單一成員榜**：揀榜＋週數，貼上該成員帖今週一樓嘅內容，解析預覽後導入。
+- **整週多榜**：貼上多個榜嘅內容一次過導入。
+- 亦可輸入帖連結嘗試自動抓取（`/api/forum-fetch`）。
+
+解析邏輯喺 `lib/forum-parse.ts`：榜名別名、歌曲／歌手 canonicalisation
+（反悔制→反悔掣、合唱歌手拆分等），同各榜格式（SSN 定寬欄、Garacy
+`RK LW NW Songs - Singers`、Yan 本週／上週／走勢串、`1 歌名 — 歌手` 等）。
+
+本機爬蟲直接爬 fid=28：掃帖子列表（預設 7 頁）抽榜名＋年份（排除總結／Awards），
+逐帖抓最後幾頁，只取 OP 作者含 Week 週數嘅樓，排除簽名／引用／編輯行，輸出 JSON：
+
+```bash
+node scripts/crawl-forum.mjs --year 2026 --week 52 --out week52.json
+node scripts/crawl-forum.mjs --tid 12345 --week 52          # 單一成員帖
+node scripts/crawl-forum.mjs --text-file pasted.txt --chart "SSN Chart" --year 2026 --week 52
+```
+
+> **Cloudflare 限制**：cmusichart.com 有 Cloudflare 防護，伺服器／數據中心 IP
+> （包括 Vercel）直接抓取通常會被擋（403「Just a moment…」），`/api/forum-fetch`
+> 同爬蟲都會回報 `cloudflare_blocked`。住宅網絡本機跑可能抓到；抓唔到就喺瀏覽器
+> 開成員帖、複製今週嗰樓，貼入管理員「論壇導入」單一成員榜模式，或者存成文字檔
+> 用 `--text-file` 解析。爬蟲唔會登入、唔會發帖。

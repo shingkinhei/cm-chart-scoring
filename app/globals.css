@@ -117,3 +117,11 @@ table.admin-entries input { width: 100%; }
 }
 
 .tag { background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; font-size: 0.8rem; color: var(--muted); white-space: nowrap; }
+
+.forum-textarea-label { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; color: var(--muted); margin: 12px 0; }
+.forum-textarea { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 10px; font: inherit; font-size: 0.9rem; width: 100%; resize: vertical; }
+.forum-warnings { color: var(--accent); font-size: 0.9rem; padding-left: 20px; }
+.forum-preview-chart { margin: 16px 0; }
+.forum-preview-heading { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; cursor: pointer; }
+tr.forum-new-song td { background: rgba(255, 122, 158, 0.08); }
+.forum-unparsed { white-space: pre-wrap; font-size: 0.85rem; color: var(--muted); background: var(--surface-2); border-radius: 6px; padding: 12px; max-height: 240px; overflow: auto; }
