@@ -265,19 +265,36 @@ export async function getWeeks(): Promise<WeekRow[]> {
 export async function getRanking(year?: number, week?: number) {
   const supabase = getSupabase();
   if (!supabase) return { status: "not-configured" as const };
-  const weeks = await getWeeks();
-  if (!weeks.length) return { status: "empty" as const, week: null, weeks };
-  const target = weeks.find((w) => w.year === year && w.week === week) ?? weeks[0];
+  const [weeks, yearRows] = await Promise.all([getWeeks(), getYears()]);
+  // Year options come from the years table plus any year present in weeks.
+  const years = [...new Set([...yearRows.map((y) => y.year), ...weeks.map((w) => w.year)])]
+    .sort((a, b) => b - a);
+  if (!weeks.length) {
+    return { status: "empty" as const, week: null, weeks, years, requestedYear: year };
+  }
+  // Year <-> week mapping: a requested year only maps to its own weeks.
+  // No week (or a week that does not belong to that year) -> latest week
+  // of that year; a year with no weeks -> empty, never another year's week.
+  let target: WeekRow | undefined;
+  if (year !== undefined && Number.isFinite(year)) {
+    const weeksInYear = weeks.filter((w) => w.year === year);
+    if (!weeksInYear.length) {
+      return { status: "empty" as const, week: null, weeks, years, requestedYear: year };
+    }
+    target = weeksInYear.find((w) => w.week === week) ?? weeksInYear[0];
+  } else {
+    target = weeks[0];
+  }
   const { data: ranking, error } = await supabase.from("weekly_ranking")
     .select("song_id, total_points, chart_count, champions, runners_up, thirds, best_position, rank")
     .eq("week_id", target.id).order("rank", { ascending: true });
-  if (error) return { status: "error" as const, message: error.message, weeks };
-  if (!ranking?.length) return { status: "empty" as const, week: { year: target.year, week: target.week }, weeks };
+  if (error) return { status: "error" as const, message: error.message, weeks, years };
+  if (!ranking?.length) return { status: "empty" as const, week: { year: target.year, week: target.week }, weeks, years, requestedYear: year };
   const records = ranking as WeeklyRankingRecord[];
   const { data: songs, error: songError } = await supabase.from("songs")
     .select("id, title, collaborators, artists:primary_artist_id(name)")
     .in("id", records.map((r) => r.song_id));
-  if (songError) return { status: "error" as const, message: songError.message, weeks };
+  if (songError) return { status: "error" as const, message: songError.message, weeks, years };
   const songMap = new Map<number, SongRecord>();
   for (const s of (songs ?? []) as SongRecord[]) songMap.set(s.id, s);
   const rows: RankingRow[] = records.map((r) => {
@@ -286,7 +303,7 @@ export async function getRanking(year?: number, week?: number) {
       collaborators: song?.collaborators ?? null, chartCount: r.chart_count, champions: r.champions,
       runnersUp: r.runners_up, thirds: r.thirds, totalPoints: r.total_points };
   });
-  return { status: "ok" as const, week: { year: target.year, week: target.week }, rows, weeks };
+  return { status: "ok" as const, week: { year: target.year, week: target.week }, rows, weeks, years };
 }
 
 export async function getCharts() {
@@ -307,7 +324,9 @@ export async function getChartDetail(id: number, year?: number, week?: number) {
   if (error) return { status: "error" as const, message: error.message };
   if (!chart) return { status: "not-found" as const };
   const weeks = (await getWeeks()).filter((w) => w.year === (chart as ChartRow).year);
-  const target = weeks.find((w) => w.year === year && w.week === week) ?? null;
+  // Year <-> week mapping: this chart belongs to one year, so only that
+  // year's weeks map; no/invalid week -> latest week of the chart's year.
+  const target = weeks.find((w) => w.year === year && w.week === week) ?? weeks[0] ?? null;
   let entries: { position: number; title: string; artist: string; collaborators: string | null; points: number }[] = [];
   let submitted: boolean | null = null;
   if (target) {

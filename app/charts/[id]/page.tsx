@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getChartDetail } from "@/lib/supabase";
+import YearWeekSelector from "@/app/YearWeekSelector";
 
 export const dynamic = "force-dynamic";
 
@@ -30,19 +31,15 @@ export default async function ChartDetailPage({
         生效期 {chart.form_active_date ?? "…"} 至 {chart.to_active_date ?? "…"}
         {chart.active ? "" : "・已停用"}
       </p>
-      {weeks.length === 0 ? (
-        <div className="notice"><p>{chart.year} 年未有週數資料。</p></div>
-      ) : (
-        <form method="get" className="admin-row">
-          <label>週數
-            <select name="week" defaultValue={target?.week ?? ""}>
-              <option value="">— 揀週數 —</option>
-              {weeks.map((w) => <option key={w.id} value={w.week}>{w.year} 年第 {w.week} 週</option>)}
-            </select>
-          </label>
-          <input type="hidden" name="year" value={chart.year} />
-          <button type="submit">查看</button>
-        </form>
+      <YearWeekSelector
+        basePath={`/charts/${chart.id}`}
+        years={[chart.year]}
+        weeks={weeks}
+        selectedYear={chart.year}
+        selectedWeek={target?.week}
+      />
+      {weeks.length === 0 && (
+        <div className="notice"><p>{chart.year} 年暫無週數。</p></div>
       )}
       {target && (
         <>

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getRanking, type RankingRow } from "@/lib/supabase";
+import YearWeekSelector from "@/app/YearWeekSelector";
 
 export const dynamic = "force-dynamic";
 
@@ -41,31 +42,25 @@ export default async function RankingsPage({
     params.week ? Number(params.week) : undefined,
   );
   const weeks = ("weeks" in result ? result.weeks : undefined) ?? [];
-  const years = [...new Set(weeks.map((w) => w.year))];
+  const years = ("years" in result ? result.years : undefined) ?? [];
+  const requestedYear = "requestedYear" in result ? result.requestedYear : undefined;
   const selectedYear = result.status === "ok" || (result.status === "empty" && result.week)
-    ? result.week!.year : years[0];
+    ? result.week!.year : requestedYear ?? years[0];
   const selectedWeek = result.status === "ok" || (result.status === "empty" && result.week)
     ? result.week!.week : undefined;
+  const yearHasWeeks = weeks.some((w) => w.year === selectedYear);
 
   return (
     <main>
       <h2>榜單名次</h2>
-      {weeks.length > 0 && (
-        <form method="get" className="admin-row">
-          <label>年份
-            <select name="year" defaultValue={selectedYear}>
-              {years.map((y) => <option key={y} value={y}>{y} 年</option>)}
-            </select>
-          </label>
-          <label>週數
-            <select name="week" defaultValue={selectedWeek}>
-              {weeks.filter((w) => w.year === selectedYear).map((w) => (
-                <option key={w.id} value={w.week}>第 {w.week} 週</option>
-              ))}
-            </select>
-          </label>
-          <button type="submit">查看</button>
-        </form>
+      {(years.length > 0 || weeks.length > 0) && (
+        <YearWeekSelector
+          basePath="/rankings"
+          years={years}
+          weeks={weeks}
+          selectedYear={selectedYear}
+          selectedWeek={selectedWeek}
+        />
       )}
       {result.status === "not-configured" && (
         <div className="notice"><p><strong>尚未接駁 Supabase。</strong>請設定環境變數後再睇聯榜，計分方式見<Link href="/rules">計分規則</Link>。</p></div>
@@ -74,7 +69,11 @@ export default async function RankingsPage({
         <div className="notice"><p><strong>讀取失敗：</strong>{result.message}</p></div>
       )}
       {result.status === "empty" && (
-        <div className="notice"><p>{result.week ? `${result.week.year} 年第 ${result.week.week} 週暫時未有計分結果。` : "暫時未有任何週數資料。"}</p></div>
+        <div className="notice"><p>{result.week
+            ? `${result.week.year} 年第 ${result.week.week} 週暫時未有計分結果。`
+            : selectedYear !== undefined && !yearHasWeeks
+              ? `${selectedYear} 年暫無週數。`
+              : "暫時未有任何週數資料。"}</p></div>
       )}
       {result.status === "ok" && (
         <>

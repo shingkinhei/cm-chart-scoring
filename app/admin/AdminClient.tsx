@@ -70,6 +70,9 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
   const [typeArtistId, setTypeArtistId] = useState<number | null>(null);
   const [typeValue, setTypeValue] = useState("unknown");
   const [weekId, setWeekId] = useState<number | null>(null);
+  // Year <-> week mapping: chosen year for the week selector, kept even
+  // when that year has no weeks yet (weekId then stays null).
+  const [weekYear, setWeekYear] = useState<number | null>(null);
   const [chartId, setChartId] = useState<number | null>(null);
   const [rows, setRows] = useState<EntryRow[]>(emptyRows());
   const [songChartedYears, setSongChartedYears] = useState<Record<number, number[]>>({});
@@ -149,6 +152,7 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
       ));
     }
     setWeekId((prev) => prev ?? loadedWeeks[0]?.id ?? null);
+    setWeekYear((prev) => prev ?? loadedWeeks[0]?.year ?? null);
   }, [supabase]);
 
   useEffect(() => {
@@ -284,6 +288,7 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
     }
     await loadBase();
     setWeekId((data as Week).id);
+    setWeekYear((data as Week).year);
     setMessage(`已揀 ${newYear} 年第 ${newWeek} 週。`);
   }
 
@@ -644,6 +649,12 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
 
   const submittedIds = new Set(weekCharts.filter((w) => w.submitted).map((w) => w.chart_id));
   const selectedWeek = weeks.find((w) => w.id === weekId);
+  const weekYearOptions = [...new Set([
+    ...years.map((y) => y.year),
+    ...weeks.map((w) => w.year),
+  ])].sort((a, b) => b - a);
+  const effectiveWeekYear = weekYear ?? selectedWeek?.year ?? weekYearOptions[0];
+  const weeksInYear = weeks.filter((w) => w.year === effectiveWeekYear);
   const missingCharts = charts.filter(
     (c) => c.active && !submittedIds.has(c.id) &&
       (!selectedWeek || c.year === selectedWeek.year),
@@ -690,17 +701,42 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
         <h2>週數</h2>
         <div className="admin-row">
           <label>
-            已有週數
+            年份
             <select
-              value={weekId ?? ""}
-              onChange={(e) => setWeekId(e.target.value ? Number(e.target.value) : null)}
+              value={effectiveWeekYear ?? ""}
+              onChange={(e) => {
+                const nextYear = Number(e.target.value);
+                setWeekYear(nextYear);
+                // Map to that year's latest week; no weeks -> 暫無週數.
+                const latest = weeks
+                  .filter((w) => w.year === nextYear)
+                  .sort((a, b) => b.week - a.week)[0];
+                setWeekId(latest?.id ?? null);
+              }}
             >
-              <option value="">— 未揀 —</option>
-              {weeks.map((w) => (
-                <option key={w.id} value={w.id}>{w.year} 年第 {w.week} 週</option>
+              {weekYearOptions.length === 0 && <option value="">暫無年份</option>}
+              {weekYearOptions.map((y) => (
+                <option key={y} value={y}>{y} 年</option>
               ))}
             </select>
           </label>
+          <label>
+            週數
+            <select
+              value={selectedWeek && selectedWeek.year === effectiveWeekYear ? selectedWeek.id : ""}
+              disabled={weeksInYear.length === 0}
+              onChange={(e) => setWeekId(e.target.value ? Number(e.target.value) : null)}
+            >
+              {weeksInYear.length === 0
+                ? <option value="">暫無週數</option>
+                : weeksInYear.map((w) => (
+                  <option key={w.id} value={w.id}>第 {w.week} 週</option>
+                ))}
+            </select>
+          </label>
+          {weeksInYear.length === 0 && effectiveWeekYear !== undefined && (
+            <span className="muted">{effectiveWeekYear} 年暫無週數</span>
+          )}
           <label>
             年份
             <input type="number" value={newYear} onChange={(e) => setNewYear(Number(e.target.value))} />
