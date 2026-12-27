@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase";
 import ForumImport from "./ForumImport";
+import ArtistMapping from "./ArtistMapping";
 
 const ADMIN_EMAIL = "shingkinhei@gmail.com";
 const MAX_ROWS = 20;
@@ -881,6 +882,15 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
         </div>
         <p className="muted">未分類歌手：{artists.filter((a) => !a.artist_type || a.artist_type === "unknown").map((a) => a.name).join("、") || "冇"}</p>
       </section>)}
+
+      {section === "settings" && supabase && (
+        <ArtistMapping
+          supabase={supabase}
+          artists={artists}
+          songs={songs}
+          onChanged={loadBase}
+        />
+      )}
 
       {section === "admin" && (<section className="admin-card">
         <h2>入榜編輯</h2>

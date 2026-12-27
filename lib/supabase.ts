@@ -316,3 +316,149 @@ export async function getChartDetail(id: number, year?: number, week?: number) {
   }
   return { status: "ok" as const, chart: chart as ChartRow, weeks, target, entries, submitted };
 }
+
+// ---- Artist <-> song mapping ----
+// Lead: songs.primary_artist_id. Featuring: song_artists rows with
+// role != 'primary', plus legacy songs.collaborators text credits that
+// exactly match an artist name (pre-mapping imports).
+
+export function splitCollaborators(value: string | null | undefined): string[] {
+  if (!value) return [];
+  return value
+    .split(/\s*(?:\/|、|,|，|&|\+|feat\.?|ft\.?|featuring)\s*/i)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+export function collaboratorsInclude(
+  value: string | null | undefined,
+  artistName: string,
+): boolean {
+  const target = normalizeTitle(artistName);
+  return splitCollaborators(value).some((n) => normalizeTitle(n) === target);
+}
+
+export type ArtistSongRole = "lead" | "featured";
+
+export type ArtistMappedSong = {
+  id: number; title: string; role: ArtistSongRole;
+  leadArtist: string; collaborators: string | null;
+  releaseDate: string | null; language: string | null;
+  bestRank: number | null; totalPoints: number;
+  weeksCharted: number; champions: number;
+};
+
+export type ArtistSummary = {
+  id: number; name: string; artistType: ArtistType;
+  leadCount: number; featuredCount: number; songCount: number;
+  totalPoints: number; bestRank: number | null;
+};
+
+async function loadArtistMappingData() {
+  const supabase = getSupabase();
+  if (!supabase) return { status: "not-configured" as const };
+  const [artistsRes, songsRes, linksRes, rankingRes] = await Promise.all([
+    supabase.from("artists").select("id, name, artist_type").order("name"),
+    supabase.from("songs").select("id, title, primary_artist_id, collaborators, release_date, language").order("title"),
+    supabase.from("song_artists").select("song_id, artist_id, role"),
+    supabase.from("weekly_ranking").select("song_id, total_points, champions, rank"),
+  ]);
+  const err = artistsRes.error ?? songsRes.error ?? linksRes.error ?? rankingRes.error;
+  if (err) return { status: "error" as const, message: err.message };
+
+  const artists = (artistsRes.data ?? []) as { id: number; name: string; artist_type: string | null }[];
+  const songs = (songsRes.data ?? []) as {
+    id: number; title: string; primary_artist_id: number;
+    collaborators: string | null; release_date: string | null; language: string | null;
+  }[];
+  const links = (linksRes.data ?? []) as { song_id: number; artist_id: number; role: string }[];
+
+  type Agg = { points: number; champions: number; weeks: number; bestRank: number | null };
+  const agg = new Map<number, Agg>();
+  for (const r of (rankingRes.data ?? []) as any[]) {
+    const a = agg.get(r.song_id) ?? { points: 0, champions: 0, weeks: 0, bestRank: null };
+    a.points += r.total_points; a.champions += r.champions; a.weeks += 1;
+    a.bestRank = a.bestRank === null ? r.rank : Math.min(a.bestRank, r.rank);
+    agg.set(r.song_id, a);
+  }
+
+  const artistNameById = new Map(artists.map((a) => [a.id, a.name]));
+  const featuredIdsByArtist = new Map<number, Set<number>>();
+  for (const l of links) {
+    if (l.role === "primary") continue;
+    (featuredIdsByArtist.get(l.artist_id) ?? featuredIdsByArtist.set(l.artist_id, new Set()).get(l.artist_id)!).add(l.song_id);
+  }
+  // Legacy collaborators text credits.
+  for (const s of songs) {
+    for (const name of splitCollaborators(s.collaborators)) {
+      const match = artists.find((a) => normalizeTitle(a.name) === normalizeTitle(name));
+      if (match && match.id !== s.primary_artist_id) {
+        (featuredIdsByArtist.get(match.id) ?? featuredIdsByArtist.set(match.id, new Set()).get(match.id)!).add(s.id);
+      }
+    }
+  }
+
+  const mappedByArtist = new Map<number, ArtistMappedSong[]>();
+  for (const artist of artists) {
+    const featured = featuredIdsByArtist.get(artist.id) ?? new Set<number>();
+    const mapped: ArtistMappedSong[] = [];
+    for (const s of songs) {
+      const role: ArtistSongRole | null =
+        s.primary_artist_id === artist.id ? "lead" : featured.has(s.id) ? "featured" : null;
+      if (!role) continue;
+      const a = agg.get(s.id);
+      mapped.push({
+        id: s.id, title: s.title, role,
+        leadArtist: artistNameById.get(s.primary_artist_id) ?? "—",
+        collaborators: s.collaborators ?? null,
+        releaseDate: s.release_date ?? null, language: s.language ?? null,
+        bestRank: a?.bestRank ?? null, totalPoints: a?.points ?? 0,
+        weeksCharted: a?.weeks ?? 0, champions: a?.champions ?? 0,
+      });
+    }
+    mapped.sort((x, y) =>
+      (x.role === y.role ? 0 : x.role === "lead" ? -1 : 1) ||
+      y.totalPoints - x.totalPoints ||
+      (y.releaseDate ?? "").localeCompare(x.releaseDate ?? "") ||
+      x.title.localeCompare(y.title, "zh-Hant"));
+    mappedByArtist.set(artist.id, mapped);
+  }
+  return { status: "ok" as const, artists, mappedByArtist };
+}
+
+export async function getArtists() {
+  const data = await loadArtistMappingData();
+  if (data.status !== "ok") return data;
+  const summaries: ArtistSummary[] = data.artists.map((a) => {
+    const mapped = data.mappedByArtist.get(a.id) ?? [];
+    const ranks = mapped.map((s) => s.bestRank).filter((r): r is number => r !== null);
+    return {
+      id: a.id, name: a.name,
+      artistType: (["male", "female", "group", "mixed"].includes(a.artist_type ?? "")
+        ? a.artist_type : "unknown") as ArtistType,
+      leadCount: mapped.filter((s) => s.role === "lead").length,
+      featuredCount: mapped.filter((s) => s.role === "featured").length,
+      songCount: mapped.length,
+      totalPoints: mapped.reduce((sum, s) => sum + s.totalPoints, 0),
+      bestRank: ranks.length ? Math.min(...ranks) : null,
+    };
+  }).sort((x, y) => y.songCount - x.songCount || y.totalPoints - x.totalPoints ||
+    x.name.localeCompare(y.name, "zh-Hant"));
+  return { status: "ok" as const, artists: summaries };
+}
+
+export async function getArtistDetail(id: number) {
+  const data = await loadArtistMappingData();
+  if (data.status !== "ok") return data;
+  const artist = data.artists.find((a) => a.id === id);
+  if (!artist) return { status: "not-found" as const };
+  return {
+    status: "ok" as const,
+    artist: {
+      id: artist.id, name: artist.name,
+      artistType: (["male", "female", "group", "mixed"].includes(artist.artist_type ?? "")
+        ? artist.artist_type : "unknown") as ArtistType,
+    },
+    songs: data.mappedByArtist.get(id) ?? [],
+  };
+}
