@@ -115,3 +115,5 @@ table.admin-entries input { width: 100%; }
 @media (max-width: 640px) {
   table.chart .hide-sm { display: none; }
 }
+
+.tag { background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; font-size: 0.8rem; color: var(--muted); white-space: nowrap; }

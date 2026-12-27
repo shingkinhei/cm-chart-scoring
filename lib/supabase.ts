@@ -105,3 +105,122 @@ export async function getLatestRanking(): Promise<
     rows,
   };
 }
+
+export type ArtistType = "male" | "female" | "group" | "mixed" | "unknown";
+export const ARTIST_TYPE_LABEL: Record<ArtistType, string> = {
+  male: "男歌手", female: "女歌手", group: "組合", mixed: "合作", unknown: "未分類",
+};
+
+export type SongSummary = {
+  id: number; title: string; artist: string; artistType: ArtistType;
+  years: number[]; cumulativePoints: number; champions: number;
+  weeksCharted: number; bestRank: number | null;
+  latestYear: number | null; latestWeek: number | null;
+  latestRank: number | null; latestPoints: number | null;
+};
+
+function artistName(field: unknown): string {
+  if (Array.isArray(field)) return field[0]?.name ?? "—";
+  return (field as { name?: string } | null)?.name ?? "—";
+}
+function artistTypeOf(field: unknown): ArtistType {
+  const t = Array.isArray(field) ? field[0]?.artist_type : (field as { artist_type?: string } | null)?.artist_type;
+  return (["male","female","group","mixed"].includes(t ?? "") ? t : "unknown") as ArtistType;
+}
+
+export async function getSongs(): Promise<
+  | { status: "not-configured" } | { status: "empty" }
+  | { status: "error"; message: string }
+  | { status: "ok"; songs: SongSummary[]; years: number[]; artists: string[] }
+> {
+  const supabase = getSupabase();
+  if (!supabase) return { status: "not-configured" };
+  const [songsRes, rankingRes, weeksRes] = await Promise.all([
+    supabase.from("songs").select("id, title, artists:primary_artist_id(name, artist_type)"),
+    supabase.from("weekly_ranking").select("week_id, song_id, total_points, champions, rank"),
+    supabase.from("weeks").select("id, year, week"),
+  ]);
+  if (songsRes.error) return { status: "error", message: songsRes.error.message };
+  if (rankingRes.error) return { status: "error", message: rankingRes.error.message };
+  if (weeksRes.error) return { status: "error", message: weeksRes.error.message };
+  const songs = songsRes.data ?? [];
+  if (songs.length === 0) return { status: "empty" };
+  const weekMap = new Map((weeksRes.data ?? []).map((w: any) => [w.id, w]));
+  type Agg = { points: number; champions: number; weekIds: Set<number>; years: Set<number>; bestRank: number | null; latestKey: number; latestYear: number | null; latestWeek: number | null; latestRank: number | null; latestPoints: number | null };
+  const agg = new Map<number, Agg>();
+  for (const r of (rankingRes.data ?? []) as any[]) {
+    const w = weekMap.get(r.week_id); if (!w) continue;
+    const a = agg.get(r.song_id) ?? { points: 0, champions: 0, weekIds: new Set(), years: new Set(), bestRank: null, latestKey: -1, latestYear: null, latestWeek: null, latestRank: null, latestPoints: null };
+    a.points += r.total_points; a.champions += r.champions;
+    a.weekIds.add(r.week_id); a.years.add(w.year);
+    a.bestRank = a.bestRank === null ? r.rank : Math.min(a.bestRank, r.rank);
+    const key = w.year * 100 + w.week;
+    if (key > a.latestKey) { a.latestKey = key; a.latestYear = w.year; a.latestWeek = w.week; a.latestRank = r.rank; a.latestPoints = r.total_points; }
+    agg.set(r.song_id, a);
+  }
+  const summaries: SongSummary[] = (songs as any[]).map((s) => {
+    const a = agg.get(s.id);
+    return {
+      id: s.id, title: s.title, artist: artistName(s.artists), artistType: artistTypeOf(s.artists),
+      years: a ? [...a.years].sort((x, y) => y - x) : [],
+      cumulativePoints: a?.points ?? 0, champions: a?.champions ?? 0,
+      weeksCharted: a?.weekIds.size ?? 0, bestRank: a?.bestRank ?? null,
+      latestYear: a?.latestYear ?? null, latestWeek: a?.latestWeek ?? null,
+      latestRank: a?.latestRank ?? null, latestPoints: a?.latestPoints ?? null,
+    };
+  });
+  const years = [...new Set(summaries.flatMap((s) => s.years))].sort((a, b) => b - a);
+  const artists = [...new Set(summaries.map((s) => s.artist))].sort((a, b) => a.localeCompare(b, "zh-Hant"));
+  return { status: "ok", songs: summaries, years, artists };
+}
+
+export type SongDetail = {
+  summary: SongSummary;
+  history: { year: number; week: number; rank: number; points: number; chartCount: number; champions: number }[];
+  latestCharts: { chart: string; position: number; points: number }[];
+  latestYear: number | null; latestWeek: number | null;
+};
+
+export async function getSongDetail(id: number): Promise<
+  | { status: "not-configured" } | { status: "not-found" }
+  | { status: "error"; message: string } | { status: "ok"; detail: SongDetail }
+> {
+  const supabase = getSupabase();
+  if (!supabase) return { status: "not-configured" };
+  const { data: song, error } = await supabase.from("songs")
+    .select("id, title, artists:primary_artist_id(name, artist_type)").eq("id", id).maybeSingle();
+  if (error) return { status: "error", message: error.message };
+  if (!song) return { status: "not-found" };
+  const [rankingRes, weeksRes] = await Promise.all([
+    supabase.from("weekly_ranking").select("week_id, total_points, chart_count, champions, rank").eq("song_id", id),
+    supabase.from("weeks").select("id, year, week"),
+  ]);
+  if (rankingRes.error) return { status: "error", message: rankingRes.error.message };
+  if (weeksRes.error) return { status: "error", message: weeksRes.error.message };
+  const weekMap = new Map((weeksRes.data ?? []).map((w: any) => [w.id, w]));
+  const history = ((rankingRes.data ?? []) as any[])
+    .map((r) => { const w = weekMap.get(r.week_id); return w ? { year: w.year, week: w.week, rank: r.rank, points: r.total_points, chartCount: r.chart_count, champions: r.champions, weekId: r.week_id } : null; })
+    .filter(Boolean)
+    .sort((a: any, b: any) => b.year - a.year || b.week - a.week) as any[];
+  const latest = history[0] ?? null;
+  let latestCharts: SongDetail["latestCharts"] = [];
+  if (latest) {
+    const { data: entries, error: eErr } = await supabase.from("chart_entries")
+      .select("position, points, charts:chart_id(name)").eq("song_id", id).eq("week_id", latest.weekId)
+      .order("position", { ascending: true });
+    if (eErr) return { status: "error", message: eErr.message };
+    latestCharts = ((entries ?? []) as any[]).map((e) => ({ chart: artistName(e.charts), position: e.position, points: e.points }));
+  }
+  const summary: SongSummary = {
+    id: (song as any).id, title: (song as any).title, artist: artistName((song as any).artists),
+    artistType: artistTypeOf((song as any).artists),
+    years: [...new Set(history.map((h) => h.year))].sort((a, b) => b - a),
+    cumulativePoints: history.reduce((s, h) => s + h.points, 0),
+    champions: history.reduce((s, h) => s + h.champions, 0),
+    weeksCharted: history.length,
+    bestRank: history.length ? Math.min(...history.map((h) => h.rank)) : null,
+    latestYear: latest?.year ?? null, latestWeek: latest?.week ?? null,
+    latestRank: latest?.rank ?? null, latestPoints: latest?.points ?? null,
+  };
+  return { status: "ok", detail: { summary, history: history.map(({ weekId, ...h }) => h), latestCharts, latestYear: latest?.year ?? null, latestWeek: latest?.week ?? null } };
+}

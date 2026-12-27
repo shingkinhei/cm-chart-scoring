@@ -10,7 +10,7 @@ const MAX_ROWS = 20;
 
 type Week = { id: number; year: number; week: number };
 type Chart = { id: number; name: string; kind: "regular" | "rotating"; active: boolean };
-type Artist = { id: number; name: string };
+type Artist = { id: number; name: string; artist_type?: string | null };
 type Song = { id: number; title: string; normalized_title: string; primary_artist_id: number };
 type WeekChart = { chart_id: number; submitted: boolean };
 type EntryRow = { title: string; artist: string };
@@ -58,6 +58,8 @@ export default function AdminPage() {
   const [artists, setArtists] = useState<Artist[]>([]);
   const [songs, setSongs] = useState<Song[]>([]);
   const [weekCharts, setWeekCharts] = useState<WeekChart[]>([]);
+  const [typeArtistId, setTypeArtistId] = useState<number | null>(null);
+  const [typeValue, setTypeValue] = useState("unknown");
   const [weekId, setWeekId] = useState<number | null>(null);
   const [chartId, setChartId] = useState<number | null>(null);
   const [rows, setRows] = useState<EntryRow[]>(emptyRows());
@@ -93,7 +95,7 @@ export default function AdminPage() {
       supabase.from("weeks").select("id, year, week")
         .order("year", { ascending: false }).order("week", { ascending: false }),
       supabase.from("charts").select("id, name, kind, active").order("name"),
-      supabase.from("artists").select("id, name").order("name"),
+      supabase.from("artists").select("id, name, artist_type").order("name"),
       supabase.from("songs").select("id, title, normalized_title, primary_artist_id").order("title"),
     ]);
     const firstError = weeksRes.error ?? chartsRes.error ?? artistsRes.error ?? songsRes.error;
@@ -289,6 +291,18 @@ export default function AdminPage() {
       return next;
     });
     setSaved(false);
+  }
+
+
+  async function saveArtistType() {
+    if (!supabase || typeArtistId === null) return;
+    setBusy(true); setError(null); setMessage(null);
+    const { error: err } = await supabase.from("artists")
+      .update({ artist_type: typeValue }).eq("id", typeArtistId);
+    setBusy(false);
+    if (err) { setError(`儲存歌手分類失敗：${err.message}`); return; }
+    setArtists((prev) => prev.map((a) => a.id === typeArtistId ? { ...a, artist_type: typeValue } : a));
+    setMessage("歌手分類已儲存。");
   }
 
   async function saveEntries() {
@@ -595,6 +609,35 @@ export default function AdminPage() {
             {missingCharts.length ? missingCharts.map((c) => c.name).join("、") : "冇，全部交齊"}
           </p>
         )}
+      </section>
+
+
+      <section className="admin-card">
+        <h2>歌手分類</h2>
+        <div className="admin-row">
+          <label>歌手
+            <select value={typeArtistId ?? ""} onChange={(e) => {
+              const id = e.target.value ? Number(e.target.value) : null;
+              setTypeArtistId(id);
+              const a = artists.find((x) => x.id === id);
+              setTypeValue(a?.artist_type ?? "unknown");
+            }}>
+              <option value="">— 揀歌手 —</option>
+              {artists.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </label>
+          <label>分類
+            <select value={typeValue} onChange={(e) => setTypeValue(e.target.value)}>
+              <option value="male">男歌手</option>
+              <option value="female">女歌手</option>
+              <option value="group">組合</option>
+              <option value="mixed">合作</option>
+              <option value="unknown">未分類</option>
+            </select>
+          </label>
+          <button type="button" onClick={saveArtistType} disabled={busy || typeArtistId === null}>儲存分類</button>
+        </div>
+        <p className="muted">未分類歌手：{artists.filter((a) => !a.artist_type || a.artist_type === "unknown").map((a) => a.name).join("、") || "冇"}</p>
       </section>
 
       <section className="admin-card">

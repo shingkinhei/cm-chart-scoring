@@ -18,6 +18,7 @@ export default function RootLayout({
             <h1>CM會員共和榜 · 聯榜計分</h1>
             <nav>
               <Link href="/">本週聯榜</Link>
+              <Link href="/songs">歌曲</Link>
               <Link href="/rules">計分規則</Link>
               <Link href="/admin">管理員</Link>
             </nav>
