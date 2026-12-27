@@ -18,6 +18,8 @@ export default function AddSongForm({ artists }: { artists: string[] }) {
   const [artist, setArtist] = useState("");
   const [collaborators, setCollaborators] = useState("");
   const [artistType, setArtistType] = useState("unknown");
+  const [releaseYear, setReleaseYear] = useState("");
+  const [releaseDate, setReleaseDate] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -46,6 +48,11 @@ export default function AddSongForm({ artists }: { artists: string[] }) {
     const cleanTitle = title.trim();
     const cleanArtist = artist.trim();
     const cleanCollaborators = collaborators.trim();
+    const yearNum = releaseYear.trim() ? Number(releaseYear) : null;
+    if (yearNum !== null && (!Number.isInteger(yearNum) || yearNum < 1900 || yearNum > 2100)) {
+      setError("推出年份要係 1900–2100 之間嘅整數。");
+      return;
+    }
     if (!cleanTitle || !cleanArtist) {
       setError("請填歌名同主唱歌手。");
       return;
@@ -91,6 +98,13 @@ export default function AddSongForm({ artists }: { artists: string[] }) {
             normalized_title: normalizeTitle(cleanTitle),
             primary_artist_id: artistId,
             collaborators: cleanCollaborators || null,
+            // Only send when provided so re-adding a song keeps its year.
+            // release_date wins: the DB trigger syncs release_year from it.
+            ...(releaseDate
+              ? { release_date: releaseDate, release_year: Number(releaseDate.slice(0, 4)) }
+              : yearNum !== null
+                ? { release_year: yearNum }
+                : {}),
           },
           { onConflict: "normalized_title,primary_artist_id" },
         )
@@ -111,6 +125,8 @@ export default function AddSongForm({ artists }: { artists: string[] }) {
       setArtist("");
       setCollaborators("");
       setArtistType("unknown");
+      setReleaseYear("");
+      setReleaseDate("");
       setMessage(
         `已加入「${cleanTitle}」— 主唱 ${cleanArtist}${cleanCollaborators ? `，合唱 ${cleanCollaborators}` : ""}。`,
       );
@@ -179,6 +195,24 @@ export default function AddSongForm({ artists }: { artists: string[] }) {
               <option value="group">組合</option>
               <option value="mixed">合作</option>
             </select>
+          </label>
+          <label>
+            推出年份（可選）
+            <input
+              type="number" min={1900} max={2100} placeholder="例如 2026"
+              value={releaseYear}
+              onChange={(e) => setReleaseYear(e.target.value)}
+            />
+          </label>
+          <label>
+            派台日期（可選，填咗會自動定推出年份）
+            <input
+              type="date" value={releaseDate}
+              onChange={(e) => {
+                setReleaseDate(e.target.value);
+                if (e.target.value) setReleaseYear(e.target.value.slice(0, 4));
+              }}
+            />
           </label>
           <button type="submit" disabled={busy}>
             {busy ? "加入中…" : "加入歌曲"}

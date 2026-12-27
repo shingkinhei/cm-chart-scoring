@@ -6,6 +6,7 @@ import type { Session } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase";
 import ForumImport from "./ForumImport";
 import ArtistMapping from "./ArtistMapping";
+import SongReleaseYear from "./SongReleaseYear";
 
 const ADMIN_EMAIL = "shingkinhei@gmail.com";
 const MAX_ROWS = 20;
@@ -17,7 +18,7 @@ type Chart = {
 };
 type YearRow = { year: number; starts_on: string | null; ends_on: string | null; label: string | null };
 type Artist = { id: number; name: string; artist_type?: string | null };
-type Song = { id: number; title: string; normalized_title: string; primary_artist_id: number; collaborators: string | null; release_date?: string | null };
+type Song = { id: number; title: string; normalized_title: string; primary_artist_id: number; collaborators: string | null; release_date?: string | null; release_year?: number | null };
 type WeekChart = { chart_id: number; submitted: boolean };
 type EntryRow = { title: string; artist: string; collaborators: string };
 
@@ -115,7 +116,7 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
       supabase.from("charts").select("id, name, kind, active, year, form_active_date, to_active_date")
         .order("year", { ascending: false }).order("name"),
       supabase.from("artists").select("id, name, artist_type").order("name"),
-      supabase.from("songs").select("id, title, normalized_title, primary_artist_id, collaborators, release_date").order("title"),
+      supabase.from("songs").select("id, title, normalized_title, primary_artist_id, collaborators, release_date, release_year").order("title"),
       supabase.from("years").select("year, starts_on, ends_on, label").order("year", { ascending: false }),
       supabase.from("chart_entries").select("song_id, week_id"),
     ]);
@@ -395,13 +396,16 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
     else await loadWeekCharts();
   }
 
-  const songYearsOf = useCallback((song: Song): number[] => {
-    const ys = new Set<number>(songChartedYears[song.id] ?? []);
+  // Canonical 推出年份 mapping: release_year, falling back to the
+  // release_date year, then the earliest charted year.
+  const releaseYearOf = useCallback((song: Song): number | null => {
+    if (song.release_year) return song.release_year;
     if (song.release_date) {
       const y = Number(song.release_date.slice(0, 4));
-      if (Number.isInteger(y)) ys.add(y);
+      if (Number.isInteger(y)) return y;
     }
-    return [...ys].sort((a, b) => b - a);
+    const charted = songChartedYears[song.id] ?? [];
+    return charted.length ? Math.min(...charted) : null;
   }, [songChartedYears]);
 
   function updateRow(index: number, field: keyof EntryRow, value: string) {
@@ -413,7 +417,7 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
         );
         const effYear = songYear ?? weeks.find((w) => w.id === weekId)?.year;
         const yearMatches = typeof effYear === "number"
-          ? allMatches.filter((s) => songYearsOf(s).includes(effYear))
+          ? allMatches.filter((s) => releaseYearOf(s) === effYear)
           : allMatches;
         const matches = yearMatches.length ? yearMatches : allMatches;
         if (matches.length === 1) {
@@ -645,12 +649,12 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
   const effectiveSongYear: number | "all" =
     songYear ?? selectedWeek?.year ?? "all";
   const songYearOptions = [...new Set([
-    ...songs.flatMap((s) => songYearsOf(s)),
+    ...songs.map((s) => releaseYearOf(s)).filter((y): y is number => y !== null),
     ...(selectedWeek ? [selectedWeek.year] : []),
   ])].sort((a, b) => b - a);
   const filteredSongs = effectiveSongYear === "all"
     ? songs
-    : songs.filter((s) => songYearsOf(s).includes(effectiveSongYear));
+    : songs.filter((s) => releaseYearOf(s) === effectiveSongYear);
   const artistNameById = new Map(artists.map((a) => [a.id, a.name]));
 
   return (
@@ -884,6 +888,16 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
       </section>)}
 
       {section === "settings" && supabase && (
+        <SongReleaseYear
+          supabase={supabase}
+          artists={artists}
+          songs={songs}
+          years={years.map((y) => y.year)}
+          onChanged={loadBase}
+        />
+      )}
+
+      {section === "settings" && supabase && (
         <ArtistMapping
           supabase={supabase}
           artists={artists}
@@ -908,7 +922,7 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
             </select>
           </label>
           <label>
-            歌曲年份
+            歌曲推出年份
             <select
               value={String(effectiveSongYear)}
               onChange={(e) => setSongYear(e.target.value === "all" ? "all" : Number(e.target.value))}
@@ -921,7 +935,7 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
           </label>
           <span className="muted">
             歌名建議：{filteredSongs.length} 首
-            {effectiveSongYear === "all" ? "（全部）" : `（${effectiveSongYear} 年派台／上榜）`}
+            {effectiveSongYear === "all" ? "（全部）" : `（${effectiveSongYear} 年推出）`}
             ；新歌可直接打字
           </span>
         </div>
@@ -931,13 +945,13 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
         </p>
         <datalist id="song-titles">
           {filteredSongs.map((s) => {
-            const ys = songYearsOf(s);
+            const ry = releaseYearOf(s);
             const artist = artistNameById.get(s.primary_artist_id);
             return (
               <option
                 key={s.id}
                 value={s.title}
-                label={[artist, ys.length ? ys.join("/") : null].filter(Boolean).join("・")}
+                label={[artist, ry].filter(Boolean).join("・")}
               />
             );
           })}

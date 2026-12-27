@@ -15,7 +15,7 @@ export default function SongsClient({ songs, years, artists }: { songs: SongSumm
     const needle = q.trim().toLowerCase();
     const filtered = songs.filter((s) =>
       (!needle || s.title.toLowerCase().includes(needle) || s.artist.toLowerCase().includes(needle) || (s.collaborators ?? "").toLowerCase().includes(needle)) &&
-      (!year || s.years.includes(Number(year)) || s.releaseDate?.startsWith(year)) &&
+      (!year || s.releaseYear === Number(year)) &&
       (!language || s.language === language) &&
       (!artist || s.artist === artist) &&
       (!type || s.artistType === type),
@@ -24,7 +24,7 @@ export default function SongsClient({ songs, years, artists }: { songs: SongSumm
       sort === "title"
         ? a.title.localeCompare(b.title, "zh-Hant")
         : sort === "release"
-          ? (b.releaseDate ?? "").localeCompare(a.releaseDate ?? "") || a.title.localeCompare(b.title, "zh-Hant")
+          ? (b.releaseYear ?? 0) - (a.releaseYear ?? 0) || (b.releaseDate ?? "").localeCompare(a.releaseDate ?? "") || a.title.localeCompare(b.title, "zh-Hant")
           : b.cumulativePoints - a.cumulativePoints || a.title.localeCompare(b.title, "zh-Hant"),
     );
   }, [songs, q, year, artist, type, sort, language]);
@@ -36,7 +36,7 @@ export default function SongsClient({ songs, years, artists }: { songs: SongSumm
           <label>搜尋歌名／歌手
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="輸入關鍵字" />
           </label>
-          <label>年份
+          <label>推出年份
             <select value={year} onChange={(e) => setYear(e.target.value)}>
               <option value="">全部年份</option>
               {years.map((y) => <option key={y} value={y}>{y}</option>)}
@@ -82,7 +82,7 @@ export default function SongsClient({ songs, years, artists }: { songs: SongSumm
             <th>歌曲</th><th>主唱</th><th className="hide-sm">合唱歌手</th><th>分類</th>
             <th className="num">累計分</th><th className="num hide-sm">冠軍</th>
             <th className="num hide-sm">上榜週數</th><th className="num">最佳名次</th>
-            <th className="num hide-sm">最近一週</th><th className="hide-sm">派台日期</th><th>語言</th>
+            <th className="num hide-sm">最近一週</th><th className="num hide-sm">推出年份</th><th className="hide-sm">派台日期</th><th>語言</th>
           </tr></thead>
           <tbody>
             {rows.map((s) => (
@@ -96,6 +96,7 @@ export default function SongsClient({ songs, years, artists }: { songs: SongSumm
                 <td className="num hide-sm">{s.weeksCharted}</td>
                 <td className="num">{s.bestRank ?? "—"}</td>
                 <td className="num hide-sm">{s.latestRank ? `${s.latestYear} W${s.latestWeek} · #${s.latestRank}（${s.latestPoints}分）` : "—"}</td>
+                <td className="num hide-sm">{s.releaseYear ?? "—"}</td>
                 <td className="hide-sm">{s.releaseDate ?? "—"}</td>
                 <td>{s.language ?? "—"}</td>
               </tr>
