@@ -10,7 +10,11 @@ const ADMIN_EMAIL = "shingkinhei@gmail.com";
 const MAX_ROWS = 20;
 
 type Week = { id: number; year: number; week: number };
-type Chart = { id: number; name: string; kind: "regular" | "rotating"; active: boolean };
+type Chart = {
+  id: number; name: string; kind: "regular" | "rotating"; active: boolean;
+  year: number; form_active_date: string | null; to_active_date: string | null;
+};
+type YearRow = { year: number; starts_on: string | null; ends_on: string | null; label: string | null };
 type Artist = { id: number; name: string; artist_type?: string | null };
 type Song = { id: number; title: string; normalized_title: string; primary_artist_id: number; collaborators: string | null };
 type WeekChart = { chart_id: number; submitted: boolean };
@@ -56,6 +60,8 @@ export default function AdminPage() {
 
   const [weeks, setWeeks] = useState<Week[]>([]);
   const [charts, setCharts] = useState<Chart[]>([]);
+  const [years, setYears] = useState<YearRow[]>([]);
+  const [chartEdits, setChartEdits] = useState<Record<number, { year: number; form_active_date: string; to_active_date: string }>>({});
   const [artists, setArtists] = useState<Artist[]>([]);
   const [songs, setSongs] = useState<Song[]>([]);
   const [weekCharts, setWeekCharts] = useState<WeekChart[]>([]);
@@ -70,6 +76,13 @@ export default function AdminPage() {
   const [newWeek, setNewWeek] = useState(1);
   const [newChartName, setNewChartName] = useState("");
   const [newChartKind, setNewChartKind] = useState<"regular" | "rotating">("regular");
+  const [newChartYear, setNewChartYear] = useState(now.getFullYear());
+  const [newChartFrom, setNewChartFrom] = useState(`${now.getFullYear()}-01-01`);
+  const [newChartTo, setNewChartTo] = useState(`${now.getFullYear()}-12-31`);
+  const [addYear, setAddYear] = useState(now.getFullYear() + 1);
+  const [addYearLabel, setAddYearLabel] = useState("");
+  const [addYearFrom, setAddYearFrom] = useState(`${now.getFullYear() + 1}-01-01`);
+  const [addYearTo, setAddYearTo] = useState(`${now.getFullYear() + 1}-12-31`);
 
   const isAdmin = session?.user.email === ADMIN_EMAIL;
 
@@ -92,21 +105,30 @@ export default function AdminPage() {
 
   const loadBase = useCallback(async () => {
     if (!supabase) return;
-    const [weeksRes, chartsRes, artistsRes, songsRes] = await Promise.all([
+    const [weeksRes, chartsRes, artistsRes, songsRes, yearsRes] = await Promise.all([
       supabase.from("weeks").select("id, year, week")
         .order("year", { ascending: false }).order("week", { ascending: false }),
-      supabase.from("charts").select("id, name, kind, active").order("name"),
+      supabase.from("charts").select("id, name, kind, active, year, form_active_date, to_active_date")
+        .order("year", { ascending: false }).order("name"),
       supabase.from("artists").select("id, name, artist_type").order("name"),
       supabase.from("songs").select("id, title, normalized_title, primary_artist_id, collaborators").order("title"),
+      supabase.from("years").select("year, starts_on, ends_on, label").order("year", { ascending: false }),
     ]);
-    const firstError = weeksRes.error ?? chartsRes.error ?? artistsRes.error ?? songsRes.error;
+    const firstError = weeksRes.error ?? chartsRes.error ?? artistsRes.error ?? songsRes.error ?? yearsRes.error;
     if (firstError) {
       setError(`讀取資料失敗：${firstError.message}`);
       return;
     }
     const loadedWeeks = (weeksRes.data ?? []) as Week[];
     setWeeks(loadedWeeks);
-    setCharts((chartsRes.data ?? []) as Chart[]);
+    const loadedCharts = (chartsRes.data ?? []) as Chart[];
+    setCharts(loadedCharts);
+    setYears((yearsRes.data ?? []) as YearRow[]);
+    setChartEdits(Object.fromEntries(loadedCharts.map((c) => [c.id, {
+      year: c.year,
+      form_active_date: c.form_active_date ?? "",
+      to_active_date: c.to_active_date ?? "",
+    }])));
     setArtists((artistsRes.data ?? []) as Artist[]);
     setSongs((songsRes.data ?? []) as Song[]);
     setWeekId((prev) => prev ?? loadedWeeks[0]?.id ?? null);
@@ -223,6 +245,15 @@ export default function AdminPage() {
     }
     setBusy(true);
     setError(null);
+    const { error: yearErr } = await supabase.from("years").upsert(
+      { year: newYear, starts_on: `${newYear}-01-01`, ends_on: `${newYear}-12-31`, label: String(newYear) },
+      { onConflict: "year", ignoreDuplicates: true },
+    );
+    if (yearErr) {
+      setBusy(false);
+      setError(`建立年份失敗：${yearErr.message}`);
+      return;
+    }
     const { data, error: err } = await supabase
       .from("weeks")
       .upsert({ year: newYear, week: newWeek }, { onConflict: "year,week" })
@@ -238,6 +269,37 @@ export default function AdminPage() {
     setMessage(`已揀 ${newYear} 年第 ${newWeek} 週。`);
   }
 
+  async function ensureYear(year: number) {
+    if (!supabase) return null;
+    const { error: err } = await supabase.from("years").upsert(
+      { year, starts_on: `${year}-01-01`, ends_on: `${year}-12-31`, label: String(year) },
+      { onConflict: "year", ignoreDuplicates: true },
+    );
+    return err;
+  }
+
+  async function addYearRow() {
+    if (!supabase) return;
+    if (!Number.isInteger(addYear)) { setError("年份唔正確。"); return; }
+    if (addYearFrom && addYearTo && addYearFrom > addYearTo) {
+      setError("年份開始日期唔可以遲過結束日期。"); return;
+    }
+    setBusy(true); setError(null);
+    const { error: err } = await supabase.from("years").upsert(
+      {
+        year: addYear,
+        starts_on: addYearFrom || null,
+        ends_on: addYearTo || null,
+        label: addYearLabel.trim() || String(addYear),
+      },
+      { onConflict: "year" },
+    );
+    setBusy(false);
+    if (err) { setError(`新增年份失敗：${err.message}`); return; }
+    await loadBase();
+    setMessage(`已新增／更新 ${addYear} 年。`);
+  }
+
   async function addChart() {
     if (!supabase) return;
     const name = newChartName.trim();
@@ -245,22 +307,61 @@ export default function AdminPage() {
       setError("請輸入會員榜名稱。");
       return;
     }
+    if (!Number.isInteger(newChartYear)) { setError("會員榜年份唔正確。"); return; }
+    if (newChartFrom && newChartTo && newChartFrom > newChartTo) {
+      setError("生效開始日期唔可以遲過結束日期。"); return;
+    }
     setBusy(true);
     setError(null);
+    const yearErr = await ensureYear(newChartYear);
+    if (yearErr) {
+      setBusy(false);
+      setError(`建立年份失敗：${yearErr.message}`);
+      return;
+    }
     const { data, error: err } = await supabase
       .from("charts")
-      .insert({ name, kind: newChartKind })
-      .select("id, name, kind, active")
+      .insert({
+        name, kind: newChartKind, year: newChartYear,
+        form_active_date: newChartFrom || null,
+        to_active_date: newChartTo || null,
+      })
+      .select("id, name, kind, active, year, form_active_date, to_active_date")
       .single();
     setBusy(false);
     if (err) {
-      setError(`新增會員榜失敗：${err.message}`);
+      setError(`新增會員榜失敗：${err.message}（同一年唔可以有同名榜）`);
       return;
     }
     setNewChartName("");
     await loadBase();
     setChartId((data as Chart).id);
-    setMessage(`已新增會員榜「${name}」。`);
+    setMessage(`已新增 ${newChartYear} 年會員榜「${name}」。`);
+  }
+
+  async function saveChartActive(chart: Chart) {
+    if (!supabase) return;
+    const edit = chartEdits[chart.id];
+    if (!edit || !Number.isInteger(edit.year)) { setError("會員榜年份唔正確。"); return; }
+    if (edit.form_active_date && edit.to_active_date && edit.form_active_date > edit.to_active_date) {
+      setError("生效開始日期唔可以遲過結束日期。"); return;
+    }
+    setBusy(true); setError(null);
+    const yearErr = await ensureYear(edit.year);
+    if (yearErr) {
+      setBusy(false);
+      setError(`建立年份失敗：${yearErr.message}`);
+      return;
+    }
+    const { error: err } = await supabase.from("charts").update({
+      year: edit.year,
+      form_active_date: edit.form_active_date || null,
+      to_active_date: edit.to_active_date || null,
+    }).eq("id", chart.id);
+    setBusy(false);
+    if (err) { setError(`儲存會員榜年份／生效期失敗：${err.message}`); return; }
+    await loadBase();
+    setMessage(`已更新「${chart.name}」年份同生效期。`);
   }
 
   async function toggleSubmitted(chart: Chart, submitted: boolean) {
@@ -505,8 +606,11 @@ export default function AdminPage() {
   }
 
   const submittedIds = new Set(weekCharts.filter((w) => w.submitted).map((w) => w.chart_id));
-  const missingCharts = charts.filter((c) => c.active && !submittedIds.has(c.id));
   const selectedWeek = weeks.find((w) => w.id === weekId);
+  const missingCharts = charts.filter(
+    (c) => c.active && !submittedIds.has(c.id) &&
+      (!selectedWeek || c.year === selectedWeek.year),
+  );
 
   return (
     <div>
@@ -565,6 +669,32 @@ export default function AdminPage() {
       </section>
 
       <section className="admin-card">
+        <h2>年份</h2>
+        <p className="muted">
+          已有年份：{years.length ? years.map((y) => y.label && y.label !== String(y.year) ? `${y.year}（${y.label}）` : String(y.year)).join("、") : "未有"}
+        </p>
+        <div className="admin-row">
+          <label>年份
+            <input type="number" value={addYear} onChange={(e) => {
+              const y = Number(e.target.value);
+              setAddYear(y);
+              if (Number.isInteger(y)) { setAddYearFrom(`${y}-01-01`); setAddYearTo(`${y}-12-31`); }
+            }} />
+          </label>
+          <label>標籤（可選）
+            <input value={addYearLabel} onChange={(e) => setAddYearLabel(e.target.value)} placeholder="例如 2027" />
+          </label>
+          <label>開始日期
+            <input type="date" value={addYearFrom} onChange={(e) => setAddYearFrom(e.target.value)} />
+          </label>
+          <label>結束日期
+            <input type="date" value={addYearTo} onChange={(e) => setAddYearTo(e.target.value)} />
+          </label>
+          <button type="button" onClick={addYearRow} disabled={busy}>新增／更新年份</button>
+        </div>
+      </section>
+
+      <section className="admin-card">
         <h2>會員榜{selectedWeek ? `（${selectedWeek.year} 年第 ${selectedWeek.week} 週交榜狀態）` : ""}</h2>
         <div className="admin-row">
           <label>
@@ -581,8 +711,25 @@ export default function AdminPage() {
               <option value="rotating">輪流榜</option>
             </select>
           </label>
+          <label>
+            年份
+            <input type="number" value={newChartYear} onChange={(e) => {
+              const y = Number(e.target.value);
+              setNewChartYear(y);
+              if (Number.isInteger(y)) { setNewChartFrom(`${y}-01-01`); setNewChartTo(`${y}-12-31`); }
+            }} />
+          </label>
+          <label>
+            生效由（form_active_date）
+            <input type="date" value={newChartFrom} onChange={(e) => setNewChartFrom(e.target.value)} />
+          </label>
+          <label>
+            生效至（to_active_date）
+            <input type="date" value={newChartTo} onChange={(e) => setNewChartTo(e.target.value)} />
+          </label>
           <button type="button" onClick={addChart} disabled={busy}>新增會員榜</button>
         </div>
+        <p className="muted">會員榜每年變更：同一榜名可以喺唔同年份各有一行，靠年份同生效期區分。</p>
         {charts.length === 0 ? (
           <p className="muted">未有會員榜，先新增。</p>
         ) : (
@@ -594,9 +741,41 @@ export default function AdminPage() {
                   <span>
                     {chart.name}
                     <span className="muted">
-                      （{chart.kind === "rotating" ? "輪流榜" : "常規榜"}
+                      （{chart.year} 年・{chart.kind === "rotating" ? "輪流榜" : "常規榜"}
+                      {chart.form_active_date || chart.to_active_date
+                        ? `・${chart.form_active_date ?? "…"} 至 ${chart.to_active_date ?? "…"}`
+                        : ""}
                       {chart.active ? "" : "・已停用"}）
                     </span>
+                  </span>
+                  <span className="admin-row" style={{ margin: 0 }}>
+                    <label>年份
+                      <input type="number" style={{ width: 80 }}
+                        value={chartEdits[chart.id]?.year ?? chart.year}
+                        onChange={(e) => setChartEdits((prev) => ({
+                          ...prev,
+                          [chart.id]: { ...(prev[chart.id] ?? { year: chart.year, form_active_date: chart.form_active_date ?? "", to_active_date: chart.to_active_date ?? "" }), year: Number(e.target.value) },
+                        }))} />
+                    </label>
+                    <label>由
+                      <input type="date"
+                        value={chartEdits[chart.id]?.form_active_date ?? ""}
+                        onChange={(e) => setChartEdits((prev) => ({
+                          ...prev,
+                          [chart.id]: { ...(prev[chart.id] ?? { year: chart.year, form_active_date: "", to_active_date: chart.to_active_date ?? "" }), form_active_date: e.target.value },
+                        }))} />
+                    </label>
+                    <label>至
+                      <input type="date"
+                        value={chartEdits[chart.id]?.to_active_date ?? ""}
+                        onChange={(e) => setChartEdits((prev) => ({
+                          ...prev,
+                          [chart.id]: { ...(prev[chart.id] ?? { year: chart.year, form_active_date: chart.form_active_date ?? "", to_active_date: "" }), to_active_date: e.target.value },
+                        }))} />
+                    </label>
+                    <button type="button" disabled={busy} onClick={() => saveChartActive(chart)}>
+                      儲存年份／生效期
+                    </button>
                   </span>
                   <span className={submitted ? "admin-submitted" : "admin-missing"}>
                     {weekId === null ? "未揀週數" : submitted ? "已交" : "欠交／未標記"}
@@ -672,7 +851,7 @@ export default function AdminPage() {
             >
               <option value="">— 揀會員榜 —</option>
               {charts.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
+                <option key={c.id} value={c.id}>{c.name}（{c.year}）</option>
               ))}
             </select>
           </label>

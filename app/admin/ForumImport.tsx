@@ -10,7 +10,10 @@ import {
   type ParseResult,
 } from "@/lib/forum-parse";
 
-type Chart = { id: number; name: string; kind: "regular" | "rotating"; active: boolean };
+type Chart = {
+  id: number; name: string; kind: "regular" | "rotating"; active: boolean;
+  year: number; form_active_date: string | null; to_active_date: string | null;
+};
 type Artist = { id: number; name: string };
 type Song = {
   id: number;
@@ -159,6 +162,11 @@ export default function ForumImport({
     setError(null);
     setMessage(null);
     try {
+      const { error: yearErr } = await supabase.from("years").upsert(
+        { year, starts_on: `${year}-01-01`, ends_on: `${year}-12-31`, label: String(year) },
+        { onConflict: "year", ignoreDuplicates: true },
+      );
+      if (yearErr) throw new Error(`建立年份失敗：${yearErr.message}`);
       const { data: weekData, error: weekErr } = await supabase
         .from("weeks")
         .upsert({ year, week }, { onConflict: "year,week" })
@@ -177,8 +185,10 @@ export default function ForumImport({
       let entryCount = 0;
 
       for (const parsedChart of included) {
+        // Charts change every year: match by name + the week's year.
         const existingChart = charts.find(
-          (c) => normalizeKey(c.name) === normalizeKey(parsedChart.chartName),
+          (c) => c.year === year &&
+            normalizeKey(c.name) === normalizeKey(parsedChart.chartName),
         );
         const { data: chartData, error: chartErr } = await supabase
           .from("charts")
@@ -186,8 +196,11 @@ export default function ForumImport({
             {
               name: existingChart?.name ?? parsedChart.chartName,
               kind: parsedChart.kind ?? existingChart?.kind ?? "regular",
+              year,
+              form_active_date: existingChart?.form_active_date ?? `${year}-01-01`,
+              to_active_date: existingChart?.to_active_date ?? `${year}-12-31`,
             },
-            { onConflict: "name" },
+            { onConflict: "name,year" },
           )
           .select("id")
           .single();
@@ -251,13 +264,20 @@ export default function ForumImport({
       for (const missingName of result.missingCharts) {
         if (included.some((c) => normalizeKey(c.chartName) === normalizeKey(missingName))) continue;
         const existingChart = charts.find(
-          (c) => normalizeKey(c.name) === normalizeKey(missingName),
+          (c) => c.year === year &&
+            normalizeKey(c.name) === normalizeKey(missingName),
         );
         const { data: chartData, error: chartErr } = await supabase
           .from("charts")
           .upsert(
-            { name: existingChart?.name ?? missingName, kind: existingChart?.kind ?? "regular" },
-            { onConflict: "name" },
+            {
+              name: existingChart?.name ?? missingName,
+              kind: existingChart?.kind ?? "regular",
+              year,
+              form_active_date: existingChart?.form_active_date ?? `${year}-01-01`,
+              to_active_date: existingChart?.to_active_date ?? `${year}-12-31`,
+            },
+            { onConflict: "name,year" },
           )
           .select("id")
           .single();
@@ -315,8 +335,8 @@ export default function ForumImport({
               placeholder="揀或輸入榜名"
             />
             <datalist id="forum-chart-names">
-              {charts.map((c) => (
-                <option key={c.id} value={c.name} />
+              {[...new Set(charts.map((c) => c.name))].map((name) => (
+                <option key={name} value={name} />
               ))}
             </datalist>
           </label>
