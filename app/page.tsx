@@ -10,7 +10,8 @@ function RankingTable({ rows }: { rows: RankingRow[] }) {
         <tr>
           <th className="num">名次</th>
           <th>歌曲</th>
-          <th>歌手</th>
+          <th>主唱</th>
+          <th className="hide-sm">合唱歌手</th>
           <th className="num">榜數</th>
           <th className="num hide-sm">冠軍</th>
           <th className="num hide-sm">亞軍</th>
@@ -29,6 +30,7 @@ function RankingTable({ rows }: { rows: RankingRow[] }) {
             <td className="num rank">{row.rank}</td>
             <td className="song-title">{row.title}</td>
             <td>{row.artist}</td>
+            <td className="hide-sm">{row.collaborators ?? "—"}</td>
             <td className="num">{row.chartCount}</td>
             <td className="num hide-sm">{row.champions}</td>
             <td className="num hide-sm">{row.runnersUp}</td>

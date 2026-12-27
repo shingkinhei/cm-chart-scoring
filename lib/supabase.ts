@@ -7,10 +7,15 @@ export function getSupabase(): SupabaseClient | null {
   return createClient(url, anonKey);
 }
 
+export function normalizeTitle(value: string): string {
+  return value.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
 export type RankingRow = {
   rank: number;
   title: string;
   artist: string;
+  collaborators: string | null;
   chartCount: number;
   champions: number;
   runnersUp: number;
@@ -34,6 +39,7 @@ type WeeklyRankingRecord = {
 type SongRecord = {
   id: number;
   title: string;
+  collaborators: string | null;
   artists: { name: string } | { name: string }[] | null;
 };
 
@@ -74,7 +80,7 @@ export async function getLatestRanking(): Promise<
   const songIds = records.map((r) => r.song_id);
   const { data: songs, error: songError } = await supabase
     .from("songs")
-    .select("id, title, artists:primary_artist_id(name)")
+    .select("id, title, collaborators, artists:primary_artist_id(name)")
     .in("id", songIds);
   if (songError) return { status: "error", message: songError.message };
 
@@ -91,6 +97,7 @@ export async function getLatestRanking(): Promise<
       rank: r.rank,
       title: song?.title ?? `#${r.song_id}`,
       artist,
+      collaborators: song?.collaborators ?? null,
       chartCount: r.chart_count,
       champions: r.champions,
       runnersUp: r.runners_up,
@@ -112,7 +119,7 @@ export const ARTIST_TYPE_LABEL: Record<ArtistType, string> = {
 };
 
 export type SongSummary = {
-  id: number; title: string; artist: string; artistType: ArtistType;
+  id: number; title: string; artist: string; collaborators: string | null; artistType: ArtistType;
   years: number[]; cumulativePoints: number; champions: number;
   weeksCharted: number; bestRank: number | null;
   latestYear: number | null; latestWeek: number | null;
@@ -136,7 +143,7 @@ export async function getSongs(): Promise<
   const supabase = getSupabase();
   if (!supabase) return { status: "not-configured" };
   const [songsRes, rankingRes, weeksRes] = await Promise.all([
-    supabase.from("songs").select("id, title, artists:primary_artist_id(name, artist_type)"),
+    supabase.from("songs").select("id, title, collaborators, artists:primary_artist_id(name, artist_type)"),
     supabase.from("weekly_ranking").select("week_id, song_id, total_points, champions, rank"),
     supabase.from("weeks").select("id, year, week"),
   ]);
@@ -161,7 +168,7 @@ export async function getSongs(): Promise<
   const summaries: SongSummary[] = (songs as any[]).map((s) => {
     const a = agg.get(s.id);
     return {
-      id: s.id, title: s.title, artist: artistName(s.artists), artistType: artistTypeOf(s.artists),
+      id: s.id, title: s.title, artist: artistName(s.artists), collaborators: s.collaborators ?? null, artistType: artistTypeOf(s.artists),
       years: a ? [...a.years].sort((x, y) => y - x) : [],
       cumulativePoints: a?.points ?? 0, champions: a?.champions ?? 0,
       weeksCharted: a?.weekIds.size ?? 0, bestRank: a?.bestRank ?? null,
@@ -188,7 +195,7 @@ export async function getSongDetail(id: number): Promise<
   const supabase = getSupabase();
   if (!supabase) return { status: "not-configured" };
   const { data: song, error } = await supabase.from("songs")
-    .select("id, title, artists:primary_artist_id(name, artist_type)").eq("id", id).maybeSingle();
+    .select("id, title, collaborators, artists:primary_artist_id(name, artist_type)").eq("id", id).maybeSingle();
   if (error) return { status: "error", message: error.message };
   if (!song) return { status: "not-found" };
   const [rankingRes, weeksRes] = await Promise.all([
@@ -213,6 +220,7 @@ export async function getSongDetail(id: number): Promise<
   }
   const summary: SongSummary = {
     id: (song as any).id, title: (song as any).title, artist: artistName((song as any).artists),
+    collaborators: (song as any).collaborators ?? null,
     artistType: artistTypeOf((song as any).artists),
     years: [...new Set(history.map((h) => h.year))].sort((a, b) => b - a),
     cumulativePoints: history.reduce((s, h) => s + h.points, 0),

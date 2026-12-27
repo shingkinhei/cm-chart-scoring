@@ -13,7 +13,7 @@ export default function SongsClient({ songs, years, artists }: { songs: SongSumm
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const filtered = songs.filter((s) =>
-      (!needle || s.title.toLowerCase().includes(needle) || s.artist.toLowerCase().includes(needle)) &&
+      (!needle || s.title.toLowerCase().includes(needle) || s.artist.toLowerCase().includes(needle) || (s.collaborators ?? "").toLowerCase().includes(needle)) &&
       (!year || s.years.includes(Number(year))) &&
       (!artist || s.artist === artist) &&
       (!type || s.artistType === type),
@@ -68,7 +68,7 @@ export default function SongsClient({ songs, years, artists }: { songs: SongSumm
       ) : (
         <table className="chart">
           <thead><tr>
-            <th>歌曲</th><th>歌手</th><th>分類</th>
+            <th>歌曲</th><th>主唱</th><th className="hide-sm">合唱歌手</th><th>分類</th>
             <th className="num">累計分</th><th className="num hide-sm">冠軍</th>
             <th className="num hide-sm">上榜週數</th><th className="num">最佳名次</th>
             <th className="num hide-sm">最近一週</th>
@@ -78,6 +78,7 @@ export default function SongsClient({ songs, years, artists }: { songs: SongSumm
               <tr key={s.id}>
                 <td className="song-title"><Link href={`/songs/${s.id}`}>{s.title}</Link></td>
                 <td>{s.artist}</td>
+                <td className="hide-sm">{s.collaborators ?? "—"}</td>
                 <td><span className="tag">{ARTIST_TYPE_LABEL[s.artistType]}</span></td>
                 <td className="num">{s.cumulativePoints}</td>
                 <td className="num hide-sm">{s.champions}</td>

@@ -11,12 +11,12 @@ const MAX_ROWS = 20;
 type Week = { id: number; year: number; week: number };
 type Chart = { id: number; name: string; kind: "regular" | "rotating"; active: boolean };
 type Artist = { id: number; name: string; artist_type?: string | null };
-type Song = { id: number; title: string; normalized_title: string; primary_artist_id: number };
+type Song = { id: number; title: string; normalized_title: string; primary_artist_id: number; collaborators: string | null };
 type WeekChart = { chart_id: number; submitted: boolean };
-type EntryRow = { title: string; artist: string };
+type EntryRow = { title: string; artist: string; collaborators: string };
 
 const emptyRows = (): EntryRow[] =>
-  Array.from({ length: MAX_ROWS }, () => ({ title: "", artist: "" }));
+  Array.from({ length: MAX_ROWS }, () => ({ title: "", artist: "", collaborators: "" }));
 
 function normalizeTitle(value: string): string {
   return value.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
@@ -96,7 +96,7 @@ export default function AdminPage() {
         .order("year", { ascending: false }).order("week", { ascending: false }),
       supabase.from("charts").select("id, name, kind, active").order("name"),
       supabase.from("artists").select("id, name, artist_type").order("name"),
-      supabase.from("songs").select("id, title, normalized_title, primary_artist_id").order("title"),
+      supabase.from("songs").select("id, title, normalized_title, primary_artist_id, collaborators").order("title"),
     ]);
     const firstError = weeksRes.error ?? chartsRes.error ?? artistsRes.error ?? songsRes.error;
     if (firstError) {
@@ -137,7 +137,7 @@ export default function AdminPage() {
     }
     const { data, error: err } = await supabase
       .from("chart_entries")
-      .select("position, songs(title, artists:primary_artist_id(name))")
+      .select("position, songs(title, collaborators, artists:primary_artist_id(name))")
       .eq("week_id", weekId)
       .eq("chart_id", chartId)
       .order("position");
@@ -148,13 +148,14 @@ export default function AdminPage() {
     const next = emptyRows();
     type EntryRecord = {
       position: number;
-      songs: { title: string; artists: { name: string } | { name: string }[] | null } | null;
+      songs: { title: string; collaborators: string | null; artists: { name: string } | { name: string }[] | null } | null;
     };
     for (const entry of (data ?? []) as unknown as EntryRecord[]) {
       if (entry.position >= 1 && entry.position <= MAX_ROWS && entry.songs) {
         const artistField = entry.songs.artists;
         next[entry.position - 1] = {
           title: entry.songs.title,
+          collaborators: entry.songs.collaborators ?? "",
           artist: Array.isArray(artistField)
             ? (artistField[0]?.name ?? "")
             : (artistField?.name ?? ""),
@@ -286,6 +287,9 @@ export default function AdminPage() {
         if (matches.length === 1) {
           const artist = artists.find((a) => a.id === matches[0].primary_artist_id);
           if (artist) next[index] = { ...next[index], artist: artist.name };
+          if (!next[index].collaborators.trim() && matches[0].collaborators) {
+            next[index] = { ...next[index], collaborators: matches[0].collaborators };
+          }
         }
       }
       return next;
@@ -315,11 +319,12 @@ export default function AdminPage() {
         position: i + 1,
         title: row.title.trim(),
         artist: row.artist.trim(),
+        collaborators: row.collaborators.trim(),
       }))
-      .filter((row) => row.title || row.artist);
+      .filter((row) => row.title || row.artist || row.collaborators);
     const incomplete = filled.find((row) => !row.title || !row.artist);
     if (incomplete) {
-      setError(`第 ${incomplete.position} 位要同時填歌名同歌手。`);
+      setError(`第 ${incomplete.position} 位要同時填歌名同主唱歌手（合唱歌手可選）。`);
       return;
     }
     const seen = new Set<string>();
@@ -356,7 +361,12 @@ export default function AdminPage() {
         const { data: songData, error: songErr } = await supabase
           .from("songs")
           .upsert(
-            { title: row.title, normalized_title: normalized, primary_artist_id: artist.id },
+            {
+              title: row.title,
+              normalized_title: normalized,
+              primary_artist_id: artist.id,
+              collaborators: row.collaborators || null,
+            },
             { onConflict: "normalized_title,primary_artist_id" },
           )
           .select("id")
@@ -657,7 +667,7 @@ export default function AdminPage() {
           </label>
         </div>
         <p className="muted">
-          逐位填歌名同歌手（頭 10 位計 12–3 分，11–20 位記錄但唔計分）。
+          逐位填歌名、主唱歌手同合唱歌手（可選；頭 10 位計 12–3 分，11–20 位記錄但唔計分）。
           已有歌曲會自動配對，冇就新建。儲存會取代呢個榜今週嘅入榜。
         </p>
         <datalist id="song-titles">
@@ -672,7 +682,7 @@ export default function AdminPage() {
         </datalist>
         <table className="chart admin-entries">
           <thead>
-            <tr><th className="num">名次</th><th>歌名</th><th>歌手</th><th className="num">分數</th></tr>
+            <tr><th className="num">名次</th><th>歌名</th><th>主唱歌手</th><th>合唱歌手（可選）</th><th className="num">分數</th></tr>
           </thead>
           <tbody>
             {rows.map((row, i) => (
@@ -686,8 +696,14 @@ export default function AdminPage() {
                 </td>
                 <td>
                   <input
-                    list="artist-names" value={row.artist} placeholder="歌手"
+                    list="artist-names" value={row.artist} placeholder="主唱歌手"
                     onChange={(e) => updateRow(i, "artist", e.target.value)}
+                  />
+                </td>
+                <td>
+                  <input
+                    value={row.collaborators} placeholder="合唱歌手"
+                    onChange={(e) => updateRow(i, "collaborators", e.target.value)}
                   />
                 </td>
                 <td className="num">{i < 10 ? 12 - i : 0}</td>

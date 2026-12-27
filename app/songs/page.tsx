@@ -1,5 +1,6 @@
 import { getSongs } from "@/lib/supabase";
 import SongsClient from "./SongsClient";
+import AddSongForm from "./AddSongForm";
 
 export const dynamic = "force-dynamic";
 
@@ -12,13 +13,19 @@ export default async function SongsPage() {
         <div className="notice"><p><strong>尚未接駁 Supabase。</strong>請設定 <code>NEXT_PUBLIC_SUPABASE_URL</code> 同 <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code> 後再嚟睇歌曲列表。</p></div>
       )}
       {result.status === "error" && (
-        <div className="notice"><p><strong>讀取 Supabase 失敗：</strong>{result.message}</p><p className="muted">請檢查環境變數同 migration 是否已執行（包括 artist_type migration）。</p></div>
+        <div className="notice"><p><strong>讀取 Supabase 失敗：</strong>{result.message}</p><p className="muted">請檢查環境變數同 migration 是否已執行（包括 artist_type 同 collaborators migration）。</p></div>
       )}
       {result.status === "empty" && (
-        <div className="notice"><p>暫時未有任何歌曲資料。喺管理員介面入榜後，歌曲會自動出現喺呢度。</p></div>
+        <>
+          <AddSongForm artists={[]} />
+          <div className="notice"><p>暫時未有任何歌曲資料。可以用上面「加入歌曲」，或者喺管理員介面入榜後自動出現。</p></div>
+        </>
       )}
       {result.status === "ok" && (
-        <SongsClient songs={result.songs} years={result.years} artists={result.artists} />
+        <>
+          <AddSongForm artists={result.artists} />
+          <SongsClient songs={result.songs} years={result.years} artists={result.artists} />
+        </>
       )}
     </main>
   );

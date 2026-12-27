@@ -20,7 +20,8 @@ export default async function SongDetailPage({ params }: { params: Promise<{ id:
     <main>
       <p><Link href="/songs">← 返回歌曲列表</Link></p>
       <h2>{s.title}</h2>
-      <p>{s.artist} <span className="tag">{ARTIST_TYPE_LABEL[s.artistType]}</span></p>
+      <p>主唱：{s.artist} <span className="tag">{ARTIST_TYPE_LABEL[s.artistType]}</span></p>
+      <p>合唱歌手：{s.collaborators ?? "—"}</p>
       <div className="points-table">
         <div className="cell"><div className="pos">累計分</div><div className="pts">{s.cumulativePoints}</div></div>
         <div className="cell"><div className="pos">冠軍次數</div><div className="pts">{s.champions}</div></div>
