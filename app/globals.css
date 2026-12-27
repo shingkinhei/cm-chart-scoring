@@ -72,6 +72,46 @@ footer.site {
   color: var(--muted); font-size: 0.85rem;
 }
 
+.admin-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; padding: 16px 20px; margin: 16px 0;
+}
+.admin-card h2 { margin-top: 0; }
+.admin-form { display: flex; flex-direction: column; gap: 12px; max-width: 360px; }
+.admin-form label, .admin-row label {
+  display: flex; flex-direction: column; gap: 4px;
+  font-size: 0.9rem; color: var(--muted);
+}
+.admin-row {
+  display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; margin: 12px 0;
+}
+.admin-toolbar {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+}
+.admin-card input, .admin-card select {
+  background: var(--surface-2); color: var(--text);
+  border: 1px solid var(--border); border-radius: 6px;
+  padding: 8px 10px; font: inherit; font-size: 0.95rem;
+}
+.admin-card button, .admin-toolbar button {
+  background: var(--accent); color: #1a1f36; border: 0; border-radius: 6px;
+  padding: 8px 16px; font: inherit; font-weight: 600; cursor: pointer;
+}
+.admin-card button:disabled, .admin-toolbar button:disabled {
+  opacity: 0.5; cursor: not-allowed;
+}
+.admin-chart-list { list-style: none; margin: 12px 0; padding: 0; }
+.admin-chart-list li {
+  display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+  padding: 8px 0; border-bottom: 1px solid var(--border);
+}
+.admin-chart-list li > span:first-child { flex: 1; min-width: 180px; }
+.admin-submitted { color: #7ee2a0; }
+.admin-missing { color: var(--accent-2); }
+.admin-error { color: var(--accent-2); }
+.admin-success { color: #7ee2a0; }
+table.admin-entries input { width: 100%; }
+
 @media (max-width: 640px) {
   table.chart .hide-sm { display: none; }
 }

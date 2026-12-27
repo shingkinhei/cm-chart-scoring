@@ -19,6 +19,7 @@ export default function RootLayout({
             <nav>
               <Link href="/">本週聯榜</Link>
               <Link href="/rules">計分規則</Link>
+              <Link href="/admin">管理員</Link>
             </nav>
           </header>
           {children}
