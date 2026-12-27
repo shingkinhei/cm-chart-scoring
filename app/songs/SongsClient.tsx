@@ -8,22 +8,26 @@ export default function SongsClient({ songs, years, artists }: { songs: SongSumm
   const [year, setYear] = useState("");
   const [artist, setArtist] = useState("");
   const [type, setType] = useState("");
-  const [sort, setSort] = useState<"points" | "title">("points");
+  const [sort, setSort] = useState<"points" | "title" | "release">("points");
+  const [language, setLanguage] = useState("");
 
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const filtered = songs.filter((s) =>
       (!needle || s.title.toLowerCase().includes(needle) || s.artist.toLowerCase().includes(needle) || (s.collaborators ?? "").toLowerCase().includes(needle)) &&
-      (!year || s.years.includes(Number(year))) &&
+      (!year || s.years.includes(Number(year)) || s.releaseDate?.startsWith(year)) &&
+      (!language || s.language === language) &&
       (!artist || s.artist === artist) &&
       (!type || s.artistType === type),
     );
     return filtered.sort((a, b) =>
       sort === "title"
         ? a.title.localeCompare(b.title, "zh-Hant")
-        : b.cumulativePoints - a.cumulativePoints || a.title.localeCompare(b.title, "zh-Hant"),
+        : sort === "release"
+          ? (b.releaseDate ?? "").localeCompare(a.releaseDate ?? "") || a.title.localeCompare(b.title, "zh-Hant")
+          : b.cumulativePoints - a.cumulativePoints || a.title.localeCompare(b.title, "zh-Hant"),
     );
-  }, [songs, q, year, artist, type, sort]);
+  }, [songs, q, year, artist, type, sort, language]);
 
   return (
     <>
@@ -54,10 +58,17 @@ export default function SongsClient({ songs, years, artists }: { songs: SongSumm
               <option value="unknown">未分類</option>
             </select>
           </label>
+          <label>語言
+            <select value={language} onChange={(e) => setLanguage(e.target.value)}>
+              <option value="">全部語言</option>
+              {[...new Set(songs.map((s) => s.language).filter(Boolean))].sort().map((l) => <option key={l} value={l as string}>{l}</option>)}
+            </select>
+          </label>
           <label>排序
-            <select value={sort} onChange={(e) => setSort(e.target.value as "points" | "title")}>
+            <select value={sort} onChange={(e) => setSort(e.target.value as "points" | "title" | "release")}>
               <option value="points">累計分數</option>
               <option value="title">歌名</option>
+              <option value="release">派台日期</option>
             </select>
           </label>
         </div>
@@ -71,7 +82,7 @@ export default function SongsClient({ songs, years, artists }: { songs: SongSumm
             <th>歌曲</th><th>主唱</th><th className="hide-sm">合唱歌手</th><th>分類</th>
             <th className="num">累計分</th><th className="num hide-sm">冠軍</th>
             <th className="num hide-sm">上榜週數</th><th className="num">最佳名次</th>
-            <th className="num hide-sm">最近一週</th>
+            <th className="num hide-sm">最近一週</th><th className="hide-sm">派台日期</th><th>語言</th>
           </tr></thead>
           <tbody>
             {rows.map((s) => (
@@ -85,6 +96,8 @@ export default function SongsClient({ songs, years, artists }: { songs: SongSumm
                 <td className="num hide-sm">{s.weeksCharted}</td>
                 <td className="num">{s.bestRank ?? "—"}</td>
                 <td className="num hide-sm">{s.latestRank ? `${s.latestYear} W${s.latestWeek} · #${s.latestRank}（${s.latestPoints}分）` : "—"}</td>
+                <td className="hide-sm">{s.releaseDate ?? "—"}</td>
+                <td>{s.language ?? "—"}</td>
               </tr>
             ))}
           </tbody>
