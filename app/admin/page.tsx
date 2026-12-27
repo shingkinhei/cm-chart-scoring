@@ -22,8 +22,28 @@ function normalizeTitle(value: string): string {
   return value.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+function parseAuthLink(): { needsPassword: boolean; linkError: string | null } {
+  if (typeof window === "undefined") return { needsPassword: false, linkError: null };
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  const query = new URLSearchParams(window.location.search);
+  const type = hash.get("type") ?? query.get("type");
+  const errorDescription =
+    hash.get("error_description") ?? query.get("error_description");
+  const errorCode = hash.get("error_code") ?? query.get("error_code");
+  const error = hash.get("error") ?? query.get("error");
+  return {
+    needsPassword: type === "invite" || type === "recovery",
+    linkError: errorDescription ?? errorCode ?? error,
+  };
+}
+
 export default function AdminPage() {
   const supabase = useMemo(() => getSupabase(), []);
+  const [authLink] = useState(parseAuthLink);
+  const [needsPassword, setNeedsPassword] = useState(authLink.needsPassword);
+  const [linkError, setLinkError] = useState<string | null>(authLink.linkError);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [email, setEmail] = useState(ADMIN_EMAIL);
@@ -59,7 +79,8 @@ export default function AdminPage() {
       setSession(data.session);
       setAuthReady(true);
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, next) => {
+      if (event === "PASSWORD_RECOVERY") setNeedsPassword(true);
       setSession(next);
       setAuthReady(true);
     });
@@ -154,6 +175,33 @@ export default function AdminPage() {
     setBusy(false);
     if (err) setError(`登入失敗：${err.message}`);
     else setPassword("");
+  }
+
+  async function handleSetPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase) return;
+    if (newPassword.length < 6) {
+      setError("密碼最少要 6 個字元。");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError("兩次輸入嘅密碼唔一致，請再輸入。");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const { error: err } = await supabase.auth.updateUser({ password: newPassword });
+    setBusy(false);
+    if (err) {
+      setError(`設定密碼失敗：${err.message}。連結可能已過期，請重新寄邀請電郵再試。`);
+      return;
+    }
+    setNewPassword("");
+    setConfirmPassword("");
+    setNeedsPassword(false);
+    setLinkError(null);
+    window.history.replaceState(null, "", window.location.pathname);
+    setMessage("密碼設定成功，歡迎使用管理員介面。");
   }
 
   async function handleLogout() {
@@ -354,10 +402,52 @@ export default function AdminPage() {
 
   if (!authReady) return <p className="muted">載入中…</p>;
 
+  if (needsPassword && session) {
+    return (
+      <section className="admin-card">
+        <h2>設定密碼</h2>
+        <p className="muted">
+          你經邀請／重設連結登入（{session.user.email}），請先設定密碼，之後就可以用電郵加密碼登入管理員介面。
+        </p>
+        <form onSubmit={handleSetPassword} className="admin-form">
+          <label>
+            新密碼
+            <input
+              type="password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              autoComplete="new-password"
+              required
+            />
+          </label>
+          <label>
+            確認新密碼
+            <input
+              type="password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              autoComplete="new-password"
+              required
+            />
+          </label>
+          {error && <p className="admin-error">{error}</p>}
+          <button type="submit" disabled={busy}>{busy ? "設定中…" : "設定密碼"}</button>
+        </form>
+      </section>
+    );
+  }
+
   if (!session) {
     return (
       <section className="admin-card">
         <h2>管理員登入</h2>
+        {(linkError || needsPassword) && (
+          <p className="admin-error">
+            邀請／重設連結無效或已過期{linkError ? `（${linkError}）` : ""}。
+            請喺 Supabase 後台 Authentication → Users 重新寄邀請電郵，
+            再撳新連結設定密碼；如果已經設定咗密碼，可以直接喺下面登入。
+          </p>
+        )}
         <form onSubmit={handleLogin} className="admin-form">
           <label>
             電郵
@@ -399,6 +489,11 @@ export default function AdminPage() {
         <span className="muted">已登入：{session.user.email}</span>
         <button type="button" onClick={handleLogout}>登出</button>
       </div>
+      {linkError && (
+        <p className="admin-error">
+          邀請／重設連結有錯誤（{linkError}），如需重設密碼請重新寄邀請電郵。
+        </p>
+      )}
       {error && <p className="admin-error">{error}</p>}
       {message && (
         <p className="admin-success">
