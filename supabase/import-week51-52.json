@@ -1,0 +1,2967 @@
+{
+ "weeks": [
+  {
+   "year": 2026,
+   "week": 51,
+   "charts": [
+    {
+     "name": "Daabinlo's Music Chart",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "沉進海的星",
+       "artist": "蘇詠淳"
+      },
+      {
+       "position": 2,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 3,
+       "title": "木漏日",
+       "artist": "RubberBand"
+      },
+      {
+       "position": 4,
+       "title": "JW²情歌",
+       "artist": "JW"
+      },
+      {
+       "position": 5,
+       "title": "好好笑 咩",
+       "artist": "Pandora"
+      },
+      {
+       "position": 6,
+       "title": "葬花辭",
+       "artist": "蘇雅琳 (feat. 謝安琪)"
+      },
+      {
+       "position": 7,
+       "title": "旁邊",
+       "artist": "泳兒"
+      },
+      {
+       "position": 8,
+       "title": "The Demo",
+       "artist": "周殷廷"
+      },
+      {
+       "position": 9,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      },
+      {
+       "position": 10,
+       "title": "告白羊群",
+       "artist": "施詩然"
+      },
+      {
+       "position": 11,
+       "title": "不在場",
+       "artist": "馮允謙"
+      },
+      {
+       "position": 12,
+       "title": "翻風",
+       "artist": "陳蕾"
+      },
+      {
+       "position": 13,
+       "title": "心情保養指引",
+       "artist": "Jessica Chan 陳苡臻"
+      },
+      {
+       "position": 14,
+       "title": "Wings",
+       "artist": "VIVA"
+      },
+      {
+       "position": 15,
+       "title": "without you",
+       "artist": "TELLER"
+      }
+     ]
+    },
+    {
+     "name": "Yan's music choice",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "專注",
+       "artist": "張蔓姿"
+      },
+      {
+       "position": 2,
+       "title": "隨處惹塵埃",
+       "artist": "Serrini"
+      },
+      {
+       "position": 3,
+       "title": "也許撐不下去",
+       "artist": "曾比特"
+      },
+      {
+       "position": 4,
+       "title": "記得不記得",
+       "artist": "Zpecial"
+      },
+      {
+       "position": 5,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 6,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      },
+      {
+       "position": 7,
+       "title": "木漏日",
+       "artist": "RubberBand"
+      },
+      {
+       "position": 8,
+       "title": "(almost) perfect girl",
+       "artist": "COLLAR"
+      },
+      {
+       "position": 9,
+       "title": "旁邊",
+       "artist": "泳兒"
+      },
+      {
+       "position": 10,
+       "title": "尾班車",
+       "artist": "Freeeboyzzzz"
+      },
+      {
+       "position": 11,
+       "title": "巨人之力",
+       "artist": "黃明德"
+      },
+      {
+       "position": 12,
+       "title": "無情力",
+       "artist": "陳泳伽"
+      },
+      {
+       "position": 13,
+       "title": "Breathe In, Breathe Out",
+       "artist": "馮允謙"
+      },
+      {
+       "position": 14,
+       "title": "蔓中無一美少女",
+       "artist": "黃淑蔓"
+      },
+      {
+       "position": 15,
+       "title": "漸變色的雨",
+       "artist": "蘇詠淳"
+      },
+      {
+       "position": 16,
+       "title": "紙皮屋",
+       "artist": "鄭芷淇"
+      },
+      {
+       "position": 17,
+       "title": "JW²情歌",
+       "artist": "JW"
+      },
+      {
+       "position": 18,
+       "title": "喜歡我",
+       "artist": "麗英"
+      },
+      {
+       "position": 19,
+       "title": "靜靜的度過",
+       "artist": "張蔓姿 / 康聰@Zpecial"
+      },
+      {
+       "position": 20,
+       "title": "有一位懂我",
+       "artist": "張天賦"
+      }
+     ]
+    },
+    {
+     "name": "LWY Weekly Top 20",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "就算我錯漏百出",
+       "artist": "Kiri T"
+      },
+      {
+       "position": 2,
+       "title": "翻風",
+       "artist": "陳蕾"
+      },
+      {
+       "position": 3,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 4,
+       "title": "隨處惹塵埃",
+       "artist": "Serrini"
+      },
+      {
+       "position": 5,
+       "title": "旁邊",
+       "artist": "泳兒"
+      },
+      {
+       "position": 6,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      },
+      {
+       "position": 7,
+       "title": "也許撐不下去",
+       "artist": "曾比特"
+      },
+      {
+       "position": 8,
+       "title": "漸變色的雨",
+       "artist": "蘇詠淳"
+      },
+      {
+       "position": 9,
+       "title": "還在",
+       "artist": "岑寧兒"
+      },
+      {
+       "position": 10,
+       "title": "沉進海的星",
+       "artist": "蘇詠淳"
+      }
+     ]
+    },
+    {
+     "name": "LIVESONG CHART",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "Breathe In, Breathe Out",
+       "artist": "馮允謙"
+      },
+      {
+       "position": 2,
+       "title": "Boom Boom Bak",
+       "artist": "容祖兒"
+      },
+      {
+       "position": 3,
+       "title": "木漏日",
+       "artist": "RubberBand"
+      },
+      {
+       "position": 4,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 5,
+       "title": "無情力",
+       "artist": "陳泳伽"
+      },
+      {
+       "position": 6,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      },
+      {
+       "position": 7,
+       "title": "Wings",
+       "artist": "VIVA"
+      },
+      {
+       "position": 8,
+       "title": "(almost) perfect girl",
+       "artist": "COLLAR"
+      },
+      {
+       "position": 9,
+       "title": "FINGERS CROSSED",
+       "artist": "李晞彤"
+      },
+      {
+       "position": 10,
+       "title": "藏龍十二",
+       "artist": "MIRROR"
+      }
+     ]
+    },
+    {
+     "name": "QUAN's CHART",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "專注",
+       "artist": "張蔓姿"
+      },
+      {
+       "position": 2,
+       "title": "木漏日",
+       "artist": "RubberBand"
+      },
+      {
+       "position": 3,
+       "title": "旁邊",
+       "artist": "泳兒"
+      },
+      {
+       "position": 4,
+       "title": "隨處惹塵埃",
+       "artist": "Serrini"
+      },
+      {
+       "position": 5,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 6,
+       "title": "藍染",
+       "artist": "Amy Lo"
+      },
+      {
+       "position": 7,
+       "title": "要還",
+       "artist": "康堤"
+      },
+      {
+       "position": 8,
+       "title": "(almost) perfect girl",
+       "artist": "COLLAR"
+      },
+      {
+       "position": 9,
+       "title": "Breathe In, Breathe Out",
+       "artist": "馮允謙"
+      },
+      {
+       "position": 10,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      }
+     ]
+    },
+    {
+     "name": "Billboard Plugged 10",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "喜歡我",
+       "artist": "麗英"
+      },
+      {
+       "position": 2,
+       "title": "Steve&Jobs",
+       "artist": "Locksmiths 開鎖佬"
+      },
+      {
+       "position": 3,
+       "title": "還在",
+       "artist": "岑寧兒"
+      },
+      {
+       "position": 4,
+       "title": "渡我",
+       "artist": "moon tang"
+      },
+      {
+       "position": 5,
+       "title": "蔓中無一美少女",
+       "artist": "黃淑蔓"
+      },
+      {
+       "position": 6,
+       "title": "漸變色的雨",
+       "artist": "蘇詠淳"
+      },
+      {
+       "position": 7,
+       "title": "世界在這晚變得溫柔",
+       "artist": "林暐竣 / FYP"
+      },
+      {
+       "position": 8,
+       "title": "講不出的原因",
+       "artist": "Lester Lam"
+      },
+      {
+       "position": 9,
+       "title": "冬天沒有說",
+       "artist": "Gordon Flanders"
+      },
+      {
+       "position": 10,
+       "title": "有一位懂我",
+       "artist": "張天賦"
+      }
+     ]
+    },
+    {
+     "name": "SSN Chart",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 2,
+       "title": "好好笑 咩",
+       "artist": "Pandora"
+      },
+      {
+       "position": 3,
+       "title": "無情力",
+       "artist": "陳泳伽"
+      },
+      {
+       "position": 4,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      },
+      {
+       "position": 5,
+       "title": "泡",
+       "artist": "炎明熹"
+      },
+      {
+       "position": 6,
+       "title": "隨處惹塵埃",
+       "artist": "Serrini"
+      },
+      {
+       "position": 7,
+       "title": "Boom Boom Bak",
+       "artist": "容祖兒"
+      },
+      {
+       "position": 8,
+       "title": "Breathe In, Breathe Out",
+       "artist": "馮允謙"
+      },
+      {
+       "position": 9,
+       "title": "木漏日",
+       "artist": "RubberBand"
+      },
+      {
+       "position": 10,
+       "title": "葬花辭",
+       "artist": "蘇雅琳 (feat. 謝安琪)"
+      },
+      {
+       "position": 11,
+       "title": "沉進海的星",
+       "artist": "蘇詠淳"
+      },
+      {
+       "position": 12,
+       "title": "蔓中無一美少女",
+       "artist": "黃淑蔓"
+      },
+      {
+       "position": 13,
+       "title": "一場自我對話",
+       "artist": "鄭秀文"
+      },
+      {
+       "position": 14,
+       "title": "講講講",
+       "artist": "邱傲然"
+      },
+      {
+       "position": 15,
+       "title": "痛苦的詮釋",
+       "artist": "楊千嬅"
+      },
+      {
+       "position": 16,
+       "title": "記得不記得",
+       "artist": "Zpecial"
+      },
+      {
+       "position": 17,
+       "title": "喜歡我",
+       "artist": "麗英"
+      },
+      {
+       "position": 18,
+       "title": "千億個白晝",
+       "artist": "范卓賢"
+      },
+      {
+       "position": 19,
+       "title": "藏龍十二",
+       "artist": "MIRROR"
+      },
+      {
+       "position": 20,
+       "title": "我年輕過",
+       "artist": "劉德華"
+      }
+     ]
+    },
+    {
+     "name": "CKKL Music Choice",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "有一位懂我",
+       "artist": "張天賦"
+      },
+      {
+       "position": 2,
+       "title": "離家出走",
+       "artist": "Nowhere Boys"
+      },
+      {
+       "position": 3,
+       "title": "Breathe In, Breathe Out",
+       "artist": "馮允謙"
+      },
+      {
+       "position": 4,
+       "title": "反悔掣",
+       "artist": "Kudos Lam"
+      },
+      {
+       "position": 5,
+       "title": "一場自我對話",
+       "artist": "鄭秀文"
+      },
+      {
+       "position": 6,
+       "title": "Break-A-Way",
+       "artist": "衛蘭"
+      },
+      {
+       "position": 7,
+       "title": "(almost) perfect girl",
+       "artist": "COLLAR"
+      },
+      {
+       "position": 8,
+       "title": "無情力",
+       "artist": "陳泳伽"
+      },
+      {
+       "position": 9,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 10,
+       "title": "Wings",
+       "artist": "VIVA"
+      },
+      {
+       "position": 11,
+       "title": "隨處惹塵埃",
+       "artist": "Serrini"
+      },
+      {
+       "position": 12,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      },
+      {
+       "position": 13,
+       "title": "千億個白晝",
+       "artist": "范卓賢"
+      },
+      {
+       "position": 14,
+       "title": "聲音的隱喻",
+       "artist": "徐佳瑩"
+      },
+      {
+       "position": 15,
+       "title": "就算我錯漏百出",
+       "artist": "Kiri T"
+      },
+      {
+       "position": 16,
+       "title": "喜歡我",
+       "artist": "麗英"
+      },
+      {
+       "position": 17,
+       "title": "藏龍十二",
+       "artist": "MIRROR"
+      },
+      {
+       "position": 18,
+       "title": "講講講",
+       "artist": "邱傲然"
+      },
+      {
+       "position": 19,
+       "title": "Boom Boom Bak",
+       "artist": "容祖兒"
+      },
+      {
+       "position": 20,
+       "title": "也許撐不下去",
+       "artist": "曾比特"
+      }
+     ]
+    },
+    {
+     "name": "Nick's Music Selection",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "Breathe In, Breathe Out",
+       "artist": "馮允謙"
+      },
+      {
+       "position": 2,
+       "title": "反悔掣",
+       "artist": "Kudos Lam"
+      },
+      {
+       "position": 3,
+       "title": "無情力",
+       "artist": "陳泳伽"
+      },
+      {
+       "position": 4,
+       "title": "淺粉紅",
+       "artist": "Gareth.T"
+      },
+      {
+       "position": 5,
+       "title": "玫瑰、狐狸與他的夢",
+       "artist": "KOWLOON K"
+      },
+      {
+       "position": 6,
+       "title": "without you",
+       "artist": "TELLER"
+      },
+      {
+       "position": 7,
+       "title": "陰天慢慢去",
+       "artist": "COPAK"
+      },
+      {
+       "position": 8,
+       "title": "Last Bite",
+       "artist": "邱彥筒"
+      },
+      {
+       "position": 9,
+       "title": "講不出的原因",
+       "artist": "Lester Lam"
+      },
+      {
+       "position": 10,
+       "title": "痛苦的詮釋",
+       "artist": "楊千嬅"
+      },
+      {
+       "position": 11,
+       "title": "有一位懂我",
+       "artist": "張天賦"
+      },
+      {
+       "position": 12,
+       "title": "好歌獻給你",
+       "artist": "Kaelyn"
+      },
+      {
+       "position": 13,
+       "title": "十二月照常營業",
+       "artist": "Hedgehog"
+      },
+      {
+       "position": 14,
+       "title": "愛上你的我就像個廢物",
+       "artist": "家麗"
+      },
+      {
+       "position": 15,
+       "title": "記得不記得",
+       "artist": "Zpecial"
+      }
+     ]
+    },
+    {
+     "name": "Kwanie Music Picks",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "沉進海的星",
+       "artist": "蘇詠淳"
+      },
+      {
+       "position": 2,
+       "title": "隨處惹塵埃",
+       "artist": "Serrini"
+      },
+      {
+       "position": 3,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 4,
+       "title": "without you",
+       "artist": "TELLER"
+      },
+      {
+       "position": 5,
+       "title": "喜歡我",
+       "artist": "麗英"
+      },
+      {
+       "position": 6,
+       "title": "反悔掣",
+       "artist": "Kudos Lam"
+      },
+      {
+       "position": 7,
+       "title": "Whistle",
+       "artist": "李駿傑 / 邱彥筒"
+      },
+      {
+       "position": 8,
+       "title": "一場自我對話",
+       "artist": "鄭秀文"
+      },
+      {
+       "position": 9,
+       "title": "痛苦的詮釋",
+       "artist": "楊千嬅"
+      },
+      {
+       "position": 10,
+       "title": "Breathe In, Breathe Out",
+       "artist": "馮允謙"
+      },
+      {
+       "position": 11,
+       "title": "記得不記得",
+       "artist": "Zpecial"
+      },
+      {
+       "position": 12,
+       "title": "還在",
+       "artist": "岑寧兒"
+      },
+      {
+       "position": 13,
+       "title": "千億個白晝",
+       "artist": "范卓賢"
+      },
+      {
+       "position": 14,
+       "title": "木漏日",
+       "artist": "RubberBand"
+      },
+      {
+       "position": 15,
+       "title": "Cozy Winter",
+       "artist": "Cozy Syndrome"
+      },
+      {
+       "position": 16,
+       "title": "我很重但你肯牽手",
+       "artist": "FatBoy"
+      },
+      {
+       "position": 17,
+       "title": "無情力",
+       "artist": "陳泳伽"
+      },
+      {
+       "position": 18,
+       "title": "藏龍十二",
+       "artist": "MIRROR"
+      },
+      {
+       "position": 19,
+       "title": "蔓中無一美少女",
+       "artist": "黃淑蔓"
+      },
+      {
+       "position": 20,
+       "title": "十二月照常營業",
+       "artist": "Hedgehog"
+      }
+     ]
+    },
+    {
+     "name": "A Powerpick",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "一場自我對話",
+       "artist": "鄭秀文"
+      },
+      {
+       "position": 2,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 3,
+       "title": "痛苦的詮釋",
+       "artist": "楊千嬅"
+      },
+      {
+       "position": 4,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      },
+      {
+       "position": 5,
+       "title": "木漏日",
+       "artist": "RubberBand"
+      },
+      {
+       "position": 6,
+       "title": "藏龍十二",
+       "artist": "MIRROR"
+      },
+      {
+       "position": 7,
+       "title": "隨處惹塵埃",
+       "artist": "Serrini"
+      },
+      {
+       "position": 8,
+       "title": "渡我",
+       "artist": "moon tang"
+      },
+      {
+       "position": 9,
+       "title": "記得不記得",
+       "artist": "Zpecial"
+      },
+      {
+       "position": 10,
+       "title": "Breathe In, Breathe Out",
+       "artist": "馮允謙"
+      }
+     ]
+    },
+    {
+     "name": "Cyrus Music Choice",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 2,
+       "title": "就算我錯漏百出",
+       "artist": "Kiri T"
+      },
+      {
+       "position": 3,
+       "title": "TURBULENCE 漩",
+       "artist": "Honey Punch"
+      },
+      {
+       "position": 4,
+       "title": "反悔掣",
+       "artist": "Kudos Lam"
+      },
+      {
+       "position": 5,
+       "title": "隨處惹塵埃",
+       "artist": "Serrini"
+      },
+      {
+       "position": 6,
+       "title": "呀！！！",
+       "artist": "The Hertz"
+      },
+      {
+       "position": 7,
+       "title": "巨人之力",
+       "artist": "黃明德"
+      },
+      {
+       "position": 8,
+       "title": "好好笑 咩",
+       "artist": "Pandora"
+      },
+      {
+       "position": 9,
+       "title": "渡我",
+       "artist": "moon tang"
+      },
+      {
+       "position": 10,
+       "title": "喜歡我",
+       "artist": "麗英"
+      }
+     ]
+    },
+    {
+     "name": "Garacy's Music Choice",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "用武之地",
+       "artist": "FYP"
+      },
+      {
+       "position": 2,
+       "title": "木漏日",
+       "artist": "RubberBand"
+      },
+      {
+       "position": 3,
+       "title": "旁邊",
+       "artist": "泳兒"
+      },
+      {
+       "position": 4,
+       "title": "without you",
+       "artist": "TELLER"
+      },
+      {
+       "position": 5,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 6,
+       "title": "一場自我對話",
+       "artist": "鄭秀文"
+      },
+      {
+       "position": 7,
+       "title": "隨處惹塵埃",
+       "artist": "Serrini"
+      },
+      {
+       "position": 8,
+       "title": "反悔掣",
+       "artist": "Kudos Lam"
+      },
+      {
+       "position": 9,
+       "title": "Breathe In, Breathe Out",
+       "artist": "馮允謙"
+      },
+      {
+       "position": 10,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      }
+     ]
+    },
+    {
+     "name": "Jayant Replay",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "隨處惹塵埃",
+       "artist": "Serrini"
+      },
+      {
+       "position": 2,
+       "title": "不在場",
+       "artist": "馮允謙"
+      },
+      {
+       "position": 3,
+       "title": "沉進海的星",
+       "artist": "蘇詠淳"
+      },
+      {
+       "position": 4,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      },
+      {
+       "position": 5,
+       "title": "附屬藍圖",
+       "artist": "Kudos Lam"
+      },
+      {
+       "position": 6,
+       "title": "FINGERS CROSSED",
+       "artist": "李晞彤"
+      },
+      {
+       "position": 7,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 8,
+       "title": "Yes but No",
+       "artist": "王菀之"
+      },
+      {
+       "position": 9,
+       "title": "渡我",
+       "artist": "moon tang"
+      },
+      {
+       "position": 10,
+       "title": "在搖搖板上相對的我們",
+       "artist": "炎明熹"
+      }
+     ]
+    },
+    {
+     "name": "CC Music Collection",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "Yes but No",
+       "artist": "王菀之"
+      },
+      {
+       "position": 2,
+       "title": "隨處惹塵埃",
+       "artist": "Serrini"
+      },
+      {
+       "position": 3,
+       "title": "渡我",
+       "artist": "moon tang"
+      },
+      {
+       "position": 4,
+       "title": "還在",
+       "artist": "岑寧兒"
+      },
+      {
+       "position": 5,
+       "title": "喜歡的症狀",
+       "artist": "REVERY"
+      },
+      {
+       "position": 6,
+       "title": "專注",
+       "artist": "張蔓姿"
+      },
+      {
+       "position": 7,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 8,
+       "title": "Breathe In, Breathe Out",
+       "artist": "馮允謙"
+      },
+      {
+       "position": 9,
+       "title": "翻風",
+       "artist": "陳蕾"
+      },
+      {
+       "position": 10,
+       "title": "木漏日",
+       "artist": "RubberBand"
+      },
+      {
+       "position": 11,
+       "title": "葬花辭",
+       "artist": "蘇雅琳 (feat. 謝安琪)"
+      },
+      {
+       "position": 12,
+       "title": "Last Bite",
+       "artist": "邱彥筒"
+      },
+      {
+       "position": 13,
+       "title": "心動一半",
+       "artist": "Gareth.T"
+      },
+      {
+       "position": 14,
+       "title": "講不出的原因",
+       "artist": "Lester Lam"
+      },
+      {
+       "position": 15,
+       "title": "有一位懂我",
+       "artist": "張天賦"
+      }
+     ]
+    },
+    {
+     "name": "Wonders Music Recommendation",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "一場自我對話",
+       "artist": "鄭秀文"
+      },
+      {
+       "position": 2,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      },
+      {
+       "position": 3,
+       "title": "漸變色的雨",
+       "artist": "蘇詠淳"
+      },
+      {
+       "position": 4,
+       "title": "戒糖失敗",
+       "artist": "洪嘉豪"
+      },
+      {
+       "position": 5,
+       "title": "木漏日",
+       "artist": "RubberBand"
+      },
+      {
+       "position": 6,
+       "title": "Breathe In, Breathe Out",
+       "artist": "馮允謙"
+      },
+      {
+       "position": 7,
+       "title": "聲音的隱喻",
+       "artist": "徐佳瑩"
+      },
+      {
+       "position": 8,
+       "title": "葬花辭",
+       "artist": "蘇雅琳 (feat. 謝安琪)"
+      },
+      {
+       "position": 9,
+       "title": "旁邊",
+       "artist": "泳兒"
+      },
+      {
+       "position": 10,
+       "title": "Wings",
+       "artist": "VIVA"
+      }
+     ]
+    },
+    {
+     "name": "Musicland 歌曲推介流行榜",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 2,
+       "title": "翻風",
+       "artist": "陳蕾"
+      },
+      {
+       "position": 3,
+       "title": "也許撐不下去",
+       "artist": "曾比特"
+      },
+      {
+       "position": 4,
+       "title": "旁邊",
+       "artist": "泳兒"
+      },
+      {
+       "position": 5,
+       "title": "漸變色的雨",
+       "artist": "蘇詠淳"
+      },
+      {
+       "position": 6,
+       "title": "葬花辭",
+       "artist": "蘇雅琳 (feat. 謝安琪)"
+      },
+      {
+       "position": 7,
+       "title": "淺粉紅",
+       "artist": "Gareth.T"
+      },
+      {
+       "position": 8,
+       "title": "好好笑 咩",
+       "artist": "Pandora"
+      },
+      {
+       "position": 9,
+       "title": "一場自我對話",
+       "artist": "鄭秀文"
+      },
+      {
+       "position": 10,
+       "title": "戒糖失敗",
+       "artist": "洪嘉豪"
+      },
+      {
+       "position": 11,
+       "title": "離苦",
+       "artist": "林暐竣"
+      },
+      {
+       "position": 12,
+       "title": "木漏日",
+       "artist": "RubberBand"
+      },
+      {
+       "position": 13,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      },
+      {
+       "position": 14,
+       "title": "現實太少偶像劇",
+       "artist": "Dear Jane"
+      },
+      {
+       "position": 15,
+       "title": "有一位懂我",
+       "artist": "張天賦"
+      },
+      {
+       "position": 16,
+       "title": "without you",
+       "artist": "TELLER"
+      },
+      {
+       "position": 17,
+       "title": "痛苦的詮釋",
+       "artist": "楊千嬅"
+      },
+      {
+       "position": 18,
+       "title": "蔓中無一美少女",
+       "artist": "黃淑蔓"
+      },
+      {
+       "position": 19,
+       "title": "累就回家",
+       "artist": "梁詠琪"
+      },
+      {
+       "position": 20,
+       "title": "反悔掣",
+       "artist": "Kudos Lam"
+      }
+     ]
+    },
+    {
+     "name": "CY MUSIC PICK",
+     "kind": "rotating",
+     "entries": [
+      {
+       "position": 1,
+       "title": "尚有愛的資格",
+       "artist": "陳柏宇"
+      },
+      {
+       "position": 2,
+       "title": "空想家",
+       "artist": "Paul Kwan"
+      },
+      {
+       "position": 3,
+       "title": "葬花辭",
+       "artist": "蘇雅琳 (feat. 謝安琪)"
+      },
+      {
+       "position": 4,
+       "title": "痛苦的詮釋",
+       "artist": "楊千嬅"
+      },
+      {
+       "position": 5,
+       "title": "喜歡我",
+       "artist": "麗英"
+      },
+      {
+       "position": 6,
+       "title": "木漏日",
+       "artist": "RubberBand"
+      },
+      {
+       "position": 7,
+       "title": "一場自我對話",
+       "artist": "鄭秀文"
+      },
+      {
+       "position": 8,
+       "title": "有一位懂我",
+       "artist": "張天賦"
+      },
+      {
+       "position": 9,
+       "title": "淺粉紅 Pale Pink",
+       "artist": "湯令山"
+      },
+      {
+       "position": 10,
+       "title": "蔓中無一美少女",
+       "artist": "黃淑蔓"
+      },
+      {
+       "position": 11,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 12,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      },
+      {
+       "position": 13,
+       "title": "好歌獻給你",
+       "artist": "Kaelyn"
+      },
+      {
+       "position": 14,
+       "title": "隨處惹塵埃",
+       "artist": "Serrini"
+      },
+      {
+       "position": 15,
+       "title": "連名字你都說錯",
+       "artist": "王家晴"
+      }
+     ]
+    },
+    {
+     "name": "Kelv's 摯愛十大",
+     "kind": "rotating",
+     "entries": [
+      {
+       "position": 1,
+       "title": "寫輪眼",
+       "artist": "JESS Law"
+      },
+      {
+       "position": 2,
+       "title": "空想家",
+       "artist": "Paul Kwan"
+      },
+      {
+       "position": 3,
+       "title": "你是來搗亂的",
+       "artist": "蔡俊彥"
+      },
+      {
+       "position": 4,
+       "title": "喜歡的症狀",
+       "artist": "REVERY"
+      },
+      {
+       "position": 5,
+       "title": "難言之隱",
+       "artist": "葉振弘"
+      },
+      {
+       "position": 6,
+       "title": "毫無代價唱我自己的歌",
+       "artist": "韋禮安"
+      },
+      {
+       "position": 7,
+       "title": "已經離我太遠",
+       "artist": "鄧麗欣"
+      },
+      {
+       "position": 8,
+       "title": "連名字你都說錯",
+       "artist": "王家晴"
+      },
+      {
+       "position": 9,
+       "title": "陽光普照",
+       "artist": "容祖兒"
+      },
+      {
+       "position": 10,
+       "title": "甲乙丙丁",
+       "artist": "李佳薇"
+      }
+     ]
+    },
+    {
+     "name": "TN Local Chart",
+     "kind": "rotating",
+     "entries": [
+      {
+       "position": 1,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 2,
+       "title": "木漏日",
+       "artist": "RubberBand"
+      },
+      {
+       "position": 3,
+       "title": "一場自我對話",
+       "artist": "鄭秀文"
+      },
+      {
+       "position": 4,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      },
+      {
+       "position": 5,
+       "title": "還在",
+       "artist": "岑寧兒"
+      },
+      {
+       "position": 6,
+       "title": "隨處惹塵埃",
+       "artist": "Serrini"
+      },
+      {
+       "position": 7,
+       "title": "旁邊",
+       "artist": "泳兒"
+      },
+      {
+       "position": 8,
+       "title": "好好笑 咩",
+       "artist": "Pandora"
+      },
+      {
+       "position": 9,
+       "title": "沉進海的星",
+       "artist": "蘇詠淳"
+      },
+      {
+       "position": 10,
+       "title": "反悔掣",
+       "artist": "Kudos Lam"
+      }
+     ]
+    }
+   ],
+   "missing": []
+  },
+  {
+   "year": 2026,
+   "week": 52,
+   "charts": [
+    {
+     "name": "Daabinlo's Music Chart",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "翻風",
+       "artist": "陳蕾"
+      },
+      {
+       "position": 2,
+       "title": "木漏日",
+       "artist": "RubberBand"
+      },
+      {
+       "position": 3,
+       "title": "旁邊",
+       "artist": "泳兒"
+      },
+      {
+       "position": 4,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 5,
+       "title": "好好笑 咩",
+       "artist": "Pandora"
+      },
+      {
+       "position": 6,
+       "title": "蔓中無一美少女",
+       "artist": "黃淑蔓"
+      },
+      {
+       "position": 7,
+       "title": "無人駕駛 (5:55pm on the bus) - Live",
+       "artist": "Kiri T"
+      },
+      {
+       "position": 8,
+       "title": "漸變色的雨",
+       "artist": "蘇詠淳"
+      },
+      {
+       "position": 9,
+       "title": "Wings",
+       "artist": "VIVA"
+      },
+      {
+       "position": 10,
+       "title": "葬花辭",
+       "artist": "蘇雅琳 (feat. 謝安琪)"
+      },
+      {
+       "position": 11,
+       "title": "without you",
+       "artist": "TELLER"
+      },
+      {
+       "position": 12,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      },
+      {
+       "position": 13,
+       "title": "JW²情歌",
+       "artist": "JW"
+      },
+      {
+       "position": 14,
+       "title": "告白羊群",
+       "artist": "施詩然"
+      },
+      {
+       "position": 15,
+       "title": "The Demo",
+       "artist": "周殷廷"
+      }
+     ]
+    },
+    {
+     "name": "LWY Weekly Top 20",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 2,
+       "title": "漸變色的雨",
+       "artist": "蘇詠淳"
+      },
+      {
+       "position": 3,
+       "title": "隨處惹塵埃",
+       "artist": "Serrini"
+      },
+      {
+       "position": 4,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      },
+      {
+       "position": 5,
+       "title": "還在",
+       "artist": "岑寧兒"
+      },
+      {
+       "position": 6,
+       "title": "JW²情歌",
+       "artist": "JW"
+      },
+      {
+       "position": 7,
+       "title": "旁邊",
+       "artist": "泳兒"
+      },
+      {
+       "position": 8,
+       "title": "Wings",
+       "artist": "VIVA"
+      },
+      {
+       "position": 9,
+       "title": "Breathe In, Breathe Out",
+       "artist": "馮允謙"
+      },
+      {
+       "position": 10,
+       "title": "木漏日",
+       "artist": "RubberBand"
+      }
+     ]
+    },
+    {
+     "name": "Billboard Plugged 10",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "講不出的原因",
+       "artist": "Lester Lam"
+      },
+      {
+       "position": 2,
+       "title": "喜歡我",
+       "artist": "麗英"
+      },
+      {
+       "position": 3,
+       "title": "漸變色的雨",
+       "artist": "蘇詠淳"
+      },
+      {
+       "position": 4,
+       "title": "還在",
+       "artist": "岑寧兒"
+      },
+      {
+       "position": 5,
+       "title": "渡我",
+       "artist": "moon tang"
+      },
+      {
+       "position": 6,
+       "title": "Steve&Jobs",
+       "artist": "Locksmiths 開鎖佬"
+      },
+      {
+       "position": 7,
+       "title": "冬天沒有說",
+       "artist": "Gordon Flanders"
+      },
+      {
+       "position": 8,
+       "title": "不無非",
+       "artist": "王菲"
+      },
+      {
+       "position": 9,
+       "title": "癲到底",
+       "artist": "江若琳 / Bliss"
+      },
+      {
+       "position": 10,
+       "title": "蔓中無一美少女",
+       "artist": "黃淑蔓"
+      }
+     ]
+    },
+    {
+     "name": "LIVESONG CHART",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "Boom Boom Bak",
+       "artist": "容祖兒"
+      },
+      {
+       "position": 2,
+       "title": "Breathe In, Breathe Out",
+       "artist": "馮允謙"
+      },
+      {
+       "position": 3,
+       "title": "木漏日",
+       "artist": "RubberBand"
+      },
+      {
+       "position": 4,
+       "title": "無情力",
+       "artist": "陳泳伽"
+      },
+      {
+       "position": 5,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      },
+      {
+       "position": 6,
+       "title": "藏龍十二",
+       "artist": "MIRROR"
+      },
+      {
+       "position": 7,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 8,
+       "title": "Wings",
+       "artist": "VIVA"
+      },
+      {
+       "position": 9,
+       "title": "FINGERS CROSSED",
+       "artist": "李晞彤"
+      },
+      {
+       "position": 10,
+       "title": "(almost) perfect girl",
+       "artist": "COLLAR"
+      }
+     ]
+    },
+    {
+     "name": "Yan's music choice",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "隨處惹塵埃",
+       "artist": "Serrini"
+      },
+      {
+       "position": 2,
+       "title": "木漏日",
+       "artist": "RubberBand"
+      },
+      {
+       "position": 3,
+       "title": "(almost) perfect girl",
+       "artist": "COLLAR"
+      },
+      {
+       "position": 4,
+       "title": "Breathe In, Breathe Out",
+       "artist": "馮允謙"
+      },
+      {
+       "position": 5,
+       "title": "冬天沒有說",
+       "artist": "Gordon Flanders"
+      },
+      {
+       "position": 6,
+       "title": "巨人之力",
+       "artist": "黃明德"
+      },
+      {
+       "position": 7,
+       "title": "漸變色的雨",
+       "artist": "蘇詠淳"
+      },
+      {
+       "position": 8,
+       "title": "記得不記得",
+       "artist": "Zpecial"
+      },
+      {
+       "position": 9,
+       "title": "無情力",
+       "artist": "陳泳伽"
+      },
+      {
+       "position": 10,
+       "title": "紙皮屋",
+       "artist": "鄭芷淇"
+      },
+      {
+       "position": 11,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 12,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      },
+      {
+       "position": 13,
+       "title": "喜歡我",
+       "artist": "麗英"
+      },
+      {
+       "position": 14,
+       "title": "蔓中無一美少女",
+       "artist": "黃淑蔓"
+      },
+      {
+       "position": 15,
+       "title": "也許撐不下去",
+       "artist": "曾比特"
+      },
+      {
+       "position": 16,
+       "title": "有一位懂我",
+       "artist": "張天賦"
+      },
+      {
+       "position": 17,
+       "title": "痛苦的詮釋",
+       "artist": "楊千嬅"
+      },
+      {
+       "position": 18,
+       "title": "專注",
+       "artist": "張蔓姿"
+      },
+      {
+       "position": 19,
+       "title": "JW²情歌",
+       "artist": "JW"
+      },
+      {
+       "position": 20,
+       "title": "講不出的原因",
+       "artist": "Lester Lam"
+      }
+     ]
+    },
+    {
+     "name": "A Powerpick",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 2,
+       "title": "藏龍十二",
+       "artist": "MIRROR"
+      },
+      {
+       "position": 3,
+       "title": "一場自我對話",
+       "artist": "鄭秀文"
+      },
+      {
+       "position": 4,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      },
+      {
+       "position": 5,
+       "title": "痛苦的詮釋",
+       "artist": "楊千嬅"
+      },
+      {
+       "position": 6,
+       "title": "不無非",
+       "artist": "王菲"
+      },
+      {
+       "position": 7,
+       "title": "Breathe In, Breathe Out",
+       "artist": "馮允謙"
+      },
+      {
+       "position": 8,
+       "title": "木漏日",
+       "artist": "RubberBand"
+      },
+      {
+       "position": 9,
+       "title": "冬天沒有說",
+       "artist": "Gordon Flanders"
+      },
+      {
+       "position": 10,
+       "title": "還在",
+       "artist": "岑寧兒"
+      }
+     ]
+    },
+    {
+     "name": "Kwanie Music Picks",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 2,
+       "title": "反悔掣",
+       "artist": "Kudos Lam"
+      },
+      {
+       "position": 3,
+       "title": "隨處惹塵埃",
+       "artist": "Serrini"
+      },
+      {
+       "position": 4,
+       "title": "Whistle",
+       "artist": "李駿傑 / 邱彥筒"
+      },
+      {
+       "position": 5,
+       "title": "還在",
+       "artist": "岑寧兒"
+      },
+      {
+       "position": 6,
+       "title": "沉進海的星",
+       "artist": "蘇詠淳"
+      },
+      {
+       "position": 7,
+       "title": "Cozy Winter",
+       "artist": "Cozy Syndrome"
+      },
+      {
+       "position": 8,
+       "title": "痛苦的詮釋",
+       "artist": "楊千嬅"
+      },
+      {
+       "position": 9,
+       "title": "喜歡我",
+       "artist": "麗英"
+      },
+      {
+       "position": 10,
+       "title": "記得不記得",
+       "artist": "Zpecial"
+      },
+      {
+       "position": 11,
+       "title": "without you",
+       "artist": "TELLER"
+      },
+      {
+       "position": 12,
+       "title": "一場自我對話",
+       "artist": "鄭秀文"
+      },
+      {
+       "position": 13,
+       "title": "無情力",
+       "artist": "陳泳伽"
+      },
+      {
+       "position": 14,
+       "title": "Breathe In, Breathe Out",
+       "artist": "馮允謙"
+      },
+      {
+       "position": 15,
+       "title": "冬天沒有說",
+       "artist": "Gordon Flanders"
+      },
+      {
+       "position": 16,
+       "title": "藏龍十二",
+       "artist": "MIRROR"
+      },
+      {
+       "position": 17,
+       "title": "我很重但你肯牽手",
+       "artist": "FatBoy"
+      },
+      {
+       "position": 18,
+       "title": "蔓中無一美少女",
+       "artist": "黃淑蔓"
+      },
+      {
+       "position": 19,
+       "title": "靜靜的度過",
+       "artist": "張蔓姿 / 康聰@Zpecial"
+      },
+      {
+       "position": 20,
+       "title": "世界在這晚變得溫柔",
+       "artist": "林暐竣 / FYP"
+      }
+     ]
+    },
+    {
+     "name": "QUAN's CHART",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "隨處惹塵埃",
+       "artist": "Serrini"
+      },
+      {
+       "position": 2,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      },
+      {
+       "position": 3,
+       "title": "(almost) perfect girl",
+       "artist": "COLLAR"
+      },
+      {
+       "position": 4,
+       "title": "Breathe In, Breathe Out",
+       "artist": "馮允謙"
+      },
+      {
+       "position": 5,
+       "title": "木漏日",
+       "artist": "RubberBand"
+      },
+      {
+       "position": 6,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 7,
+       "title": "反悔掣",
+       "artist": "Kudos Lam"
+      },
+      {
+       "position": 8,
+       "title": "Yes but No",
+       "artist": "王菀之"
+      },
+      {
+       "position": 9,
+       "title": "還在",
+       "artist": "岑寧兒"
+      },
+      {
+       "position": 10,
+       "title": "陰天慢慢去",
+       "artist": "COPAK"
+      }
+     ]
+    },
+    {
+     "name": "CC Music Collection",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "還在",
+       "artist": "岑寧兒"
+      },
+      {
+       "position": 2,
+       "title": "木漏日",
+       "artist": "RubberBand"
+      },
+      {
+       "position": 3,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 4,
+       "title": "渡我",
+       "artist": "moon tang"
+      },
+      {
+       "position": 5,
+       "title": "葬花辭",
+       "artist": "蘇雅琳 (feat. 謝安琪)"
+      },
+      {
+       "position": 6,
+       "title": "隨處惹塵埃",
+       "artist": "Serrini"
+      },
+      {
+       "position": 7,
+       "title": "喜歡的症狀",
+       "artist": "REVERY"
+      },
+      {
+       "position": 8,
+       "title": "專注",
+       "artist": "張蔓姿"
+      },
+      {
+       "position": 9,
+       "title": "Yes but No",
+       "artist": "王菀之"
+      },
+      {
+       "position": 10,
+       "title": "Mission To Mars",
+       "artist": "Paul Kwan"
+      },
+      {
+       "position": 11,
+       "title": "反悔掣",
+       "artist": "Kudos Lam"
+      },
+      {
+       "position": 12,
+       "title": "Last Bite",
+       "artist": "邱彥筒"
+      },
+      {
+       "position": 13,
+       "title": "冬天沒有說",
+       "artist": "Gordon Flanders"
+      },
+      {
+       "position": 14,
+       "title": "漸變色的雨",
+       "artist": "蘇詠淳"
+      },
+      {
+       "position": 15,
+       "title": "陰天慢慢去",
+       "artist": "COPAK"
+      }
+     ]
+    },
+    {
+     "name": "Cyrus Music Choice",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "就算我錯漏百出",
+       "artist": "Kiri T"
+      },
+      {
+       "position": 2,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 3,
+       "title": "沉進海的星",
+       "artist": "蘇詠淳"
+      },
+      {
+       "position": 4,
+       "title": "五時花 六時變",
+       "artist": "邱彥筒"
+      },
+      {
+       "position": 5,
+       "title": "TURBULENCE 漩",
+       "artist": "Honey Punch"
+      },
+      {
+       "position": 6,
+       "title": "呀！！！",
+       "artist": "The Hertz"
+      },
+      {
+       "position": 7,
+       "title": "好好笑 咩",
+       "artist": "Pandora"
+      },
+      {
+       "position": 8,
+       "title": "隨處惹塵埃",
+       "artist": "Serrini"
+      },
+      {
+       "position": 9,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      },
+      {
+       "position": 10,
+       "title": "蔓中無一美少女",
+       "artist": "黃淑蔓"
+      }
+     ]
+    },
+    {
+     "name": "Garacy's Music Choice",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 2,
+       "title": "without you",
+       "artist": "TELLER"
+      },
+      {
+       "position": 3,
+       "title": "反悔掣",
+       "artist": "Kudos Lam"
+      },
+      {
+       "position": 4,
+       "title": "Breathe In, Breathe Out",
+       "artist": "馮允謙"
+      },
+      {
+       "position": 5,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      },
+      {
+       "position": 6,
+       "title": "木漏日",
+       "artist": "RubberBand"
+      },
+      {
+       "position": 7,
+       "title": "隨處惹塵埃",
+       "artist": "Serrini"
+      },
+      {
+       "position": 8,
+       "title": "一場自我對話",
+       "artist": "鄭秀文"
+      },
+      {
+       "position": 9,
+       "title": "漸變色的雨",
+       "artist": "蘇詠淳"
+      },
+      {
+       "position": 10,
+       "title": "Mission To Mars",
+       "artist": "Paul Kwan"
+      }
+     ]
+    },
+    {
+     "name": "SSN Chart",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      },
+      {
+       "position": 2,
+       "title": "無情力",
+       "artist": "陳泳伽"
+      },
+      {
+       "position": 3,
+       "title": "蔓中無一美少女",
+       "artist": "黃淑蔓"
+      },
+      {
+       "position": 4,
+       "title": "講講講",
+       "artist": "邱傲然"
+      },
+      {
+       "position": 5,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 6,
+       "title": "沉進海的星",
+       "artist": "蘇詠淳"
+      },
+      {
+       "position": 7,
+       "title": "痛苦的詮釋",
+       "artist": "楊千嬅"
+      },
+      {
+       "position": 8,
+       "title": "失戀太無謂",
+       "artist": "曾比特"
+      },
+      {
+       "position": 9,
+       "title": "Breathe In, Breathe Out",
+       "artist": "馮允謙"
+      },
+      {
+       "position": 10,
+       "title": "喜歡我",
+       "artist": "麗英"
+      },
+      {
+       "position": 11,
+       "title": "泡",
+       "artist": "炎明熹"
+      },
+      {
+       "position": 12,
+       "title": "Whistle",
+       "artist": "李駿傑 / 邱彥筒"
+      },
+      {
+       "position": 13,
+       "title": "友路",
+       "artist": "曾傲棐 / Serrini"
+      },
+      {
+       "position": 14,
+       "title": "一場自我對話",
+       "artist": "鄭秀文"
+      },
+      {
+       "position": 15,
+       "title": "隨處惹塵埃",
+       "artist": "Serrini"
+      },
+      {
+       "position": 16,
+       "title": "木漏日",
+       "artist": "RubberBand"
+      },
+      {
+       "position": 17,
+       "title": "Boom Boom Bak",
+       "artist": "容祖兒"
+      },
+      {
+       "position": 18,
+       "title": "My Favourite Girl",
+       "artist": "鍾嘉欣"
+      },
+      {
+       "position": 19,
+       "title": "千億個白晝",
+       "artist": "范卓賢"
+      },
+      {
+       "position": 20,
+       "title": "有一位懂我",
+       "artist": "張天賦"
+      }
+     ]
+    },
+    {
+     "name": "CKKL Music Choice",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "木漏日",
+       "artist": "RubberBand"
+      },
+      {
+       "position": 2,
+       "title": "Wings",
+       "artist": "VIVA"
+      },
+      {
+       "position": 3,
+       "title": "(almost) perfect girl",
+       "artist": "COLLAR"
+      },
+      {
+       "position": 4,
+       "title": "也許撐不下去",
+       "artist": "曾比特"
+      },
+      {
+       "position": 5,
+       "title": "聲音的隱喻",
+       "artist": "徐佳瑩"
+      },
+      {
+       "position": 6,
+       "title": "無情力",
+       "artist": "陳泳伽"
+      },
+      {
+       "position": 7,
+       "title": "還在",
+       "artist": "岑寧兒"
+      },
+      {
+       "position": 8,
+       "title": "藏龍十二",
+       "artist": "MIRROR"
+      },
+      {
+       "position": 9,
+       "title": "有一位懂我",
+       "artist": "張天賦"
+      },
+      {
+       "position": 10,
+       "title": "蔓中無一美少女",
+       "artist": "黃淑蔓"
+      },
+      {
+       "position": 11,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      },
+      {
+       "position": 12,
+       "title": "就算我錯漏百出",
+       "artist": "Kiri T"
+      },
+      {
+       "position": 13,
+       "title": "喜歡我",
+       "artist": "麗英"
+      },
+      {
+       "position": 14,
+       "title": "講講講",
+       "artist": "邱傲然"
+      },
+      {
+       "position": 15,
+       "title": "自帶光",
+       "artist": "連詩雅"
+      },
+      {
+       "position": 16,
+       "title": "Boom Boom Bak",
+       "artist": "容祖兒"
+      },
+      {
+       "position": 17,
+       "title": "Last Bite",
+       "artist": "邱彥筒"
+      },
+      {
+       "position": 18,
+       "title": "銀耳",
+       "artist": "郁可唯"
+      },
+      {
+       "position": 19,
+       "title": "漸變色的雨",
+       "artist": "蘇詠淳"
+      },
+      {
+       "position": 20,
+       "title": "記得不記得",
+       "artist": "Zpecial"
+      }
+     ]
+    },
+    {
+     "name": "Nick's Music Selection",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "淺粉紅",
+       "artist": "Gareth.T"
+      },
+      {
+       "position": 2,
+       "title": "Last Bite",
+       "artist": "邱彥筒"
+      },
+      {
+       "position": 3,
+       "title": "有一位懂我",
+       "artist": "張天賦"
+      },
+      {
+       "position": 4,
+       "title": "陰天慢慢去",
+       "artist": "COPAK"
+      },
+      {
+       "position": 5,
+       "title": "十二月照常營業",
+       "artist": "Hedgehog"
+      },
+      {
+       "position": 6,
+       "title": "玫瑰、狐狸與他的夢",
+       "artist": "KOWLOON K"
+      },
+      {
+       "position": 7,
+       "title": "講不出的原因",
+       "artist": "Lester Lam"
+      },
+      {
+       "position": 8,
+       "title": "刺蝟的智慧",
+       "artist": "小肥"
+      },
+      {
+       "position": 9,
+       "title": "友路",
+       "artist": "曾傲棐 / Serrini"
+      },
+      {
+       "position": 10,
+       "title": "記得不記得",
+       "artist": "Zpecial"
+      },
+      {
+       "position": 11,
+       "title": "野望",
+       "artist": "Fabel"
+      },
+      {
+       "position": 12,
+       "title": "還在",
+       "artist": "岑寧兒"
+      },
+      {
+       "position": 13,
+       "title": "反悔掣",
+       "artist": "Kudos Lam"
+      },
+      {
+       "position": 14,
+       "title": "忽然一吻",
+       "artist": "咖啡因公園"
+      },
+      {
+       "position": 15,
+       "title": "Boom Boom Bak",
+       "artist": "容祖兒"
+      }
+     ]
+    },
+    {
+     "name": "Wonders Music Recommendation",
+     "kind": "regular",
+     "entries": [
+      {
+       "position": 1,
+       "title": "漸變色的雨",
+       "artist": "蘇詠淳"
+      },
+      {
+       "position": 2,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      },
+      {
+       "position": 3,
+       "title": "聲音的隱喻",
+       "artist": "徐佳瑩"
+      },
+      {
+       "position": 4,
+       "title": "Breathe In, Breathe Out",
+       "artist": "馮允謙"
+      },
+      {
+       "position": 5,
+       "title": "戒糖失敗",
+       "artist": "洪嘉豪"
+      },
+      {
+       "position": 6,
+       "title": "野望",
+       "artist": "Fabel"
+      },
+      {
+       "position": 7,
+       "title": "葬花辭",
+       "artist": "蘇雅琳 (feat. 謝安琪)"
+      },
+      {
+       "position": 8,
+       "title": "木漏日",
+       "artist": "RubberBand"
+      },
+      {
+       "position": 9,
+       "title": "Wings",
+       "artist": "VIVA"
+      },
+      {
+       "position": 10,
+       "title": "Last Bite",
+       "artist": "邱彥筒"
+      }
+     ]
+    },
+    {
+     "name": "LLL TOP20 Music Chart",
+     "kind": "rotating",
+     "entries": [
+      {
+       "position": 1,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 2,
+       "title": "好好笑 咩",
+       "artist": "Pandora"
+      },
+      {
+       "position": 3,
+       "title": "翻風",
+       "artist": "陳蕾"
+      },
+      {
+       "position": 4,
+       "title": "世界在這晚變得溫柔",
+       "artist": "林暐竣 / FYP"
+      },
+      {
+       "position": 5,
+       "title": "隨處惹塵埃",
+       "artist": "Serrini"
+      },
+      {
+       "position": 6,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      },
+      {
+       "position": 7,
+       "title": "反悔掣",
+       "artist": "Kudos Lam"
+      },
+      {
+       "position": 8,
+       "title": "(almost) perfect girl",
+       "artist": "COLLAR"
+      },
+      {
+       "position": 9,
+       "title": "一場自我對話",
+       "artist": "鄭秀文"
+      },
+      {
+       "position": 10,
+       "title": "喜歡我",
+       "artist": "麗英"
+      },
+      {
+       "position": 11,
+       "title": "古董相機",
+       "artist": "岑寧兒"
+      },
+      {
+       "position": 12,
+       "title": "大楷人生",
+       "artist": "PER SE"
+      },
+      {
+       "position": 13,
+       "title": "也許撐不下去",
+       "artist": "曾比特"
+      },
+      {
+       "position": 14,
+       "title": "木漏日",
+       "artist": "RubberBand"
+      },
+      {
+       "position": 15,
+       "title": "漸變色的雨",
+       "artist": "蘇詠淳"
+      },
+      {
+       "position": 16,
+       "title": "Yes but No",
+       "artist": "王菀之"
+      },
+      {
+       "position": 17,
+       "title": "旁邊",
+       "artist": "泳兒"
+      },
+      {
+       "position": 18,
+       "title": "用武之地",
+       "artist": "FYP"
+      },
+      {
+       "position": 19,
+       "title": "專注",
+       "artist": "張蔓姿"
+      },
+      {
+       "position": 20,
+       "title": "泡",
+       "artist": "炎明熹"
+      }
+     ]
+    },
+    {
+     "name": "My Music Chart",
+     "kind": "rotating",
+     "entries": [
+      {
+       "position": 1,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      },
+      {
+       "position": 2,
+       "title": "漸變色的雨",
+       "artist": "蘇詠淳"
+      },
+      {
+       "position": 3,
+       "title": "旁邊",
+       "artist": "泳兒"
+      },
+      {
+       "position": 4,
+       "title": "還在",
+       "artist": "岑寧兒"
+      },
+      {
+       "position": 5,
+       "title": "反悔掣",
+       "artist": "Kudos Lam"
+      },
+      {
+       "position": 6,
+       "title": "世界在這晚變得溫柔",
+       "artist": "林暐竣 / FYP"
+      },
+      {
+       "position": 7,
+       "title": "有一位懂我",
+       "artist": "張天賦"
+      },
+      {
+       "position": 8,
+       "title": "好好笑 咩",
+       "artist": "Pandora"
+      },
+      {
+       "position": 9,
+       "title": "遺失的靈魂",
+       "artist": "徐佳瑩"
+      },
+      {
+       "position": 10,
+       "title": "喜歡我",
+       "artist": "麗英"
+      }
+     ]
+    },
+    {
+     "name": "AYCK 粵語流行榜",
+     "kind": "rotating",
+     "entries": [
+      {
+       "position": 1,
+       "title": "有一位懂我",
+       "artist": "張天賦"
+      },
+      {
+       "position": 2,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      },
+      {
+       "position": 3,
+       "title": "(almost) perfect girl",
+       "artist": "COLLAR"
+      },
+      {
+       "position": 4,
+       "title": "也許撐不下去",
+       "artist": "曾比特"
+      },
+      {
+       "position": 5,
+       "title": "天下無敵",
+       "artist": "陳健安"
+      },
+      {
+       "position": 6,
+       "title": "你好就夠",
+       "artist": "魏浚笙 / Nancy Kwai"
+      },
+      {
+       "position": 7,
+       "title": "Breathe In, Breathe Out",
+       "artist": "馮允謙"
+      },
+      {
+       "position": 8,
+       "title": "木漏日",
+       "artist": "RubberBand"
+      },
+      {
+       "position": 9,
+       "title": "一場自我對話",
+       "artist": "鄭秀文"
+      },
+      {
+       "position": 10,
+       "title": "靜靜的度過",
+       "artist": "張蔓姿 / 康聰@Zpecial"
+      },
+      {
+       "position": 11,
+       "title": "旁邊",
+       "artist": "泳兒"
+      },
+      {
+       "position": 12,
+       "title": "隨處惹塵埃",
+       "artist": "Serrini"
+      },
+      {
+       "position": 13,
+       "title": "蔓中無一美少女",
+       "artist": "黃淑蔓"
+      },
+      {
+       "position": 14,
+       "title": "漸變色的雨",
+       "artist": "蘇詠淳"
+      },
+      {
+       "position": 15,
+       "title": "痛苦的詮釋",
+       "artist": "楊千嬅"
+      }
+     ]
+    },
+    {
+     "name": "LMC",
+     "kind": "rotating",
+     "entries": [
+      {
+       "position": 1,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      },
+      {
+       "position": 2,
+       "title": "喜歡我",
+       "artist": "麗英"
+      },
+      {
+       "position": 3,
+       "title": "Wings",
+       "artist": "VIVA"
+      },
+      {
+       "position": 4,
+       "title": "福來的日子",
+       "artist": "黃妍"
+      },
+      {
+       "position": 5,
+       "title": "好好笑 咩",
+       "artist": "Pandora"
+      },
+      {
+       "position": 6,
+       "title": "Boom Boom Bak",
+       "artist": "容祖兒"
+      },
+      {
+       "position": 7,
+       "title": "反悔掣",
+       "artist": "Kudos Lam"
+      },
+      {
+       "position": 8,
+       "title": "(almost) perfect girl",
+       "artist": "COLLAR"
+      },
+      {
+       "position": 9,
+       "title": "給我一次機會可不可",
+       "artist": "HEIBI"
+      },
+      {
+       "position": 10,
+       "title": "Mission To Mars",
+       "artist": "Paul Kwan"
+      }
+     ]
+    },
+    {
+     "name": "JL推介榜",
+     "kind": "rotating",
+     "entries": [
+      {
+       "position": 1,
+       "title": "空想家",
+       "artist": "Paul Kwan"
+      },
+      {
+       "position": 2,
+       "title": "SNOWMAN",
+       "artist": "林家謙"
+      },
+      {
+       "position": 3,
+       "title": "世界在這晚變得溫柔",
+       "artist": "林暐竣 / FYP"
+      },
+      {
+       "position": 4,
+       "title": "喜歡我",
+       "artist": "麗英"
+      },
+      {
+       "position": 5,
+       "title": "無情力",
+       "artist": "陳泳伽"
+      },
+      {
+       "position": 6,
+       "title": "泡",
+       "artist": "炎明熹"
+      },
+      {
+       "position": 7,
+       "title": "隨處惹塵埃",
+       "artist": "Serrini"
+      },
+      {
+       "position": 8,
+       "title": "Boom Boom Bak",
+       "artist": "容祖兒"
+      },
+      {
+       "position": 9,
+       "title": "Wings",
+       "artist": "VIVA"
+      },
+      {
+       "position": 10,
+       "title": "友路",
+       "artist": "曾傲棐 / Serrini"
+      }
+     ]
+    }
+   ],
+   "missing": [
+    "Musicland 歌曲推介流行榜",
+    "Jayant Replay",
+    "MCMusic Selection",
+    "蔡健雅專榜"
+   ]
+  }
+ ],
+ "extra_charts": {
+  "MCMusic Selection": "regular",
+  "蔡健雅專榜": "regular"
+ }
+}
