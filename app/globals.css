@@ -125,3 +125,7 @@ table.admin-entries input { width: 100%; }
 .forum-preview-heading { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; cursor: pointer; }
 tr.forum-new-song td { background: rgba(255, 122, 158, 0.08); }
 .forum-unparsed { white-space: pre-wrap; font-size: 0.85rem; color: var(--muted); background: var(--surface-2); border-radius: 6px; padding: 12px; max-height: 240px; overflow: auto; }
+
+.admin-row select, .admin-row input { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font: inherit; }
+.admin-row button { background: var(--accent); color: #1a1f36; border: 0; border-radius: 6px; padding: 8px 16px; font: inherit; font-weight: 600; cursor: pointer; }
+header.site nav { flex-wrap: wrap; }

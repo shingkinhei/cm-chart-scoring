@@ -235,3 +235,76 @@ export async function getSongDetail(id: number): Promise<
   };
   return { status: "ok", detail: { summary, history: history.map(({ weekId, ...h }) => h), latestCharts, latestYear: latest?.year ?? null, latestWeek: latest?.week ?? null } };
 }
+
+export type WeekRow = { id: number; year: number; week: number };
+export type ChartRow = { id: number; name: string; kind: string; active: boolean; year: number; form_active_date: string | null; to_active_date: string | null };
+
+export async function getWeeks(): Promise<WeekRow[]> {
+  const supabase = getSupabase(); if (!supabase) return [];
+  const { data } = await supabase.from("weeks").select("id, year, week")
+    .order("year", { ascending: false }).order("week", { ascending: false });
+  return (data ?? []) as WeekRow[];
+}
+
+export async function getRanking(year?: number, week?: number) {
+  const supabase = getSupabase();
+  if (!supabase) return { status: "not-configured" as const };
+  const weeks = await getWeeks();
+  if (!weeks.length) return { status: "empty" as const, week: null, weeks };
+  const target = weeks.find((w) => w.year === year && w.week === week) ?? weeks[0];
+  const { data: ranking, error } = await supabase.from("weekly_ranking")
+    .select("song_id, total_points, chart_count, champions, runners_up, thirds, best_position, rank")
+    .eq("week_id", target.id).order("rank", { ascending: true });
+  if (error) return { status: "error" as const, message: error.message, weeks };
+  if (!ranking?.length) return { status: "empty" as const, week: { year: target.year, week: target.week }, weeks };
+  const records = ranking as WeeklyRankingRecord[];
+  const { data: songs, error: songError } = await supabase.from("songs")
+    .select("id, title, collaborators, artists:primary_artist_id(name)")
+    .in("id", records.map((r) => r.song_id));
+  if (songError) return { status: "error" as const, message: songError.message, weeks };
+  const songMap = new Map<number, SongRecord>();
+  for (const s of (songs ?? []) as SongRecord[]) songMap.set(s.id, s);
+  const rows: RankingRow[] = records.map((r) => {
+    const song = songMap.get(r.song_id);
+    return { rank: r.rank, title: song?.title ?? `#${r.song_id}`, artist: artistName(song?.artists),
+      collaborators: song?.collaborators ?? null, chartCount: r.chart_count, champions: r.champions,
+      runnersUp: r.runners_up, thirds: r.thirds, totalPoints: r.total_points };
+  });
+  return { status: "ok" as const, week: { year: target.year, week: target.week }, rows, weeks };
+}
+
+export async function getCharts() {
+  const supabase = getSupabase();
+  if (!supabase) return { status: "not-configured" as const };
+  const { data, error } = await supabase.from("charts")
+    .select("id, name, kind, active, year, form_active_date, to_active_date")
+    .order("year", { ascending: false }).order("name");
+  if (error) return { status: "error" as const, message: error.message };
+  return { status: "ok" as const, charts: (data ?? []) as ChartRow[] };
+}
+
+export async function getChartDetail(id: number, year?: number, week?: number) {
+  const supabase = getSupabase();
+  if (!supabase) return { status: "not-configured" as const };
+  const { data: chart, error } = await supabase.from("charts")
+    .select("id, name, kind, active, year, form_active_date, to_active_date").eq("id", id).maybeSingle();
+  if (error) return { status: "error" as const, message: error.message };
+  if (!chart) return { status: "not-found" as const };
+  const weeks = (await getWeeks()).filter((w) => w.year === (chart as ChartRow).year);
+  const target = weeks.find((w) => w.year === year && w.week === week) ?? null;
+  let entries: { position: number; title: string; artist: string; collaborators: string | null; points: number }[] = [];
+  let submitted: boolean | null = null;
+  if (target) {
+    const [entriesRes, wcRes] = await Promise.all([
+      supabase.from("chart_entries").select("position, points, songs(title, collaborators, artists:primary_artist_id(name))")
+        .eq("chart_id", id).eq("week_id", target.id).order("position"),
+      supabase.from("week_charts").select("submitted").eq("chart_id", id).eq("week_id", target.id).maybeSingle(),
+    ]);
+    if (entriesRes.error) return { status: "error" as const, message: entriesRes.error.message };
+    entries = ((entriesRes.data ?? []) as any[]).map((e) => ({
+      position: e.position, points: e.points, title: e.songs?.title ?? "—",
+      artist: artistName(e.songs?.artists), collaborators: e.songs?.collaborators ?? null }));
+    submitted = wcRes.data?.submitted ?? (entries.length ? true : null);
+  }
+  return { status: "ok" as const, chart: chart as ChartRow, weeks, target, entries, submitted };
+}
