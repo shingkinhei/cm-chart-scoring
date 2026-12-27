@@ -1,0 +1,77 @@
+:root {
+  --bg: #0f1220;
+  --surface: #1a1f36;
+  --surface-2: #232a47;
+  --text: #f2f3f8;
+  --muted: #a7adc4;
+  --accent: #f5c451;
+  --accent-2: #ff7a9e;
+  --border: #2e3658;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "PingFang TC", "PingFang HK", "Microsoft JhengHei",
+    "Noto Sans TC", system-ui, sans-serif;
+  line-height: 1.6;
+}
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+.container { max-width: 880px; margin: 0 auto; padding: 24px 16px 64px; }
+
+header.site {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 16px; flex-wrap: wrap; padding: 8px 0 20px;
+  border-bottom: 1px solid var(--border); margin-bottom: 24px;
+}
+header.site h1 { font-size: 1.4rem; margin: 0; }
+header.site nav { display: flex; gap: 16px; font-size: 0.95rem; }
+
+h2 { font-size: 1.15rem; margin: 32px 0 12px; }
+.muted { color: var(--muted); }
+
+.notice {
+  background: var(--surface); border: 1px solid var(--border);
+  border-left: 4px solid var(--accent); border-radius: 8px;
+  padding: 16px 20px; margin: 16px 0;
+}
+.notice code {
+  background: var(--surface-2); padding: 1px 6px; border-radius: 4px;
+  font-size: 0.9em;
+}
+
+table.chart { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+table.chart th, table.chart td {
+  padding: 8px 10px; text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+table.chart th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+table.chart td.num, table.chart th.num { text-align: right; }
+table.chart tr.top10 td.rank { color: var(--accent); font-weight: 700; }
+table.chart tr.champion td { background: rgba(245, 196, 81, 0.08); }
+.song-title { font-weight: 600; }
+
+.points-table { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.points-table .cell {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 12px; text-align: center; min-width: 64px;
+}
+.points-table .pos { color: var(--muted); font-size: 0.8rem; }
+.points-table .pts { font-size: 1.2rem; font-weight: 700; color: var(--accent); }
+
+ol.tiebreak li { margin: 4px 0; }
+
+footer.site {
+  margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--border);
+  color: var(--muted); font-size: 0.85rem;
+}
+
+@media (max-width: 640px) {
+  table.chart .hide-sm { display: none; }
+}
