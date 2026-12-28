@@ -4,6 +4,7 @@ import {
   type StatsArtistRow, type StatsSongRow,
 } from "@/lib/supabase";
 import StatsControls from "./StatsControls";
+import { BarChart, PointsTrendChart } from "@/app/components/Charts";
 
 export const dynamic = "force-dynamic";
 
@@ -129,6 +130,17 @@ export default async function StatsPage({
             <div className="notice"><p>呢段期間暫時未有計分資料。</p></div>
           ) : (
             <>
+              <BarChart title="頭 10 首歌曲總分"
+                items={result.songRows.slice(0, 10).map((r) => ({
+                  label: r.title, sub: r.artist, value: r.totalPoints,
+                  href: `/songs/${r.songId}`,
+                }))} />
+              <BarChart title="頭 10 位歌手總分"
+                items={result.artistRows.slice(0, 10).map((r) => ({
+                  label: r.name, value: r.totalPoints,
+                  href: `/artists/${r.artistId}`,
+                }))} />
+              <PointsTrendChart title="頭 5 首歌曲每週分數走勢" trend={result.trend} />
               <h2>歌曲統計{result.songRows.length > SONG_LIMIT
                 ? `（頭 ${SONG_LIMIT} 首）` : `（${result.songRows.length} 首）`}</h2>
               <SongStatsTable

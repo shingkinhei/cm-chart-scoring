@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getChartDetail, getChartStats, ARTIST_TYPE_LABEL } from "@/lib/supabase";
 import YearWeekSelector from "@/app/YearWeekSelector";
+import { BarChart, PointsTrendChart } from "@/app/components/Charts";
 
 export const dynamic = "force-dynamic";
 
@@ -87,6 +88,14 @@ export default async function ChartDetailPage({
             </Link>
           </p>
 
+          <BarChart title="呢個榜頭 10 首歌曲總分"
+            items={statsResult.stats.topSongs.slice(0, 10).map((r) => ({
+              label: r.title, sub: r.artist, value: r.totalPoints,
+              href: `/songs/${r.songId}`,
+            }))} />
+          <PointsTrendChart title="頭 5 首歌曲喺呢個榜嘅每週分數走勢"
+            trend={statsResult.stats.trend} />
+          <p className="muted">冠軍每週固定 12 分，所以走勢圖以頭 5 首歌每週得分顯示，較能睇出升跌。</p>
           <h2>冠軍歌（最多冠軍週數）</h2>
           {statsResult.stats.mostChampionWeeks.length === 0 ? (
             <div className="notice"><p>暫時未有冠軍紀錄。</p></div>

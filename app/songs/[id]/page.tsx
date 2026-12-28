@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ARTIST_TYPE_LABEL, getSongDetail } from "@/lib/supabase";
+import { RankTrendChart } from "@/app/components/Charts";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +32,9 @@ export default async function SongDetailPage({ params }: { params: Promise<{ id:
         <div className="cell"><div className="pos">最近一週</div><div className="pts">{s.latestRank ? `#${s.latestRank}` : "—"}</div></div>
       </div>
 
+      {history.length > 0 && (
+        <RankTrendChart title="聯榜名次走勢（第 1 位喺頂）" history={history} />
+      )}
       <h2>每週成績</h2>
       {history.length === 0 ? <p className="muted">未有上榜紀錄。</p> : (
         <table className="chart">

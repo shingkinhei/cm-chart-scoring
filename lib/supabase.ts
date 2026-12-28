@@ -511,6 +511,14 @@ export type StatsSongRow = {
   collaborators: string | null; totalPoints: number; champions: number;
   weeksCharted: number; peak: number | null; chartCount: number;
 };
+export type TrendSeries = {
+  songId: number; title: string; artist: string; points: number[];
+};
+export type WeeklyTrend = {
+  weeks: { year: number; week: number }[];
+  series: TrendSeries[];
+};
+
 export type StatsArtistRow = {
   artistId: number; name: string; artistType: ArtistType;
   totalPoints: number; leadPoints: number; featuredPoints: number;
@@ -691,6 +699,15 @@ export async function getPeriodStats(params: {
   const getAgg = (songId: number) => agg.get(songId) ?? agg.set(songId, {
     points: 0, champions: 0, weekIds: new Set(), peak: null, chartIds: new Set(),
   }).get(songId)!;
+  const weekIndex = new Map(includedWeeks.map((w, i) => [w.id, i]));
+  const songWeekPoints = new Map<number, number[]>();
+  const addWeekPoints = (songId: number, weekId: number, points: number) => {
+    const i = weekIndex.get(weekId);
+    if (i === undefined) return;
+    const arr = songWeekPoints.get(songId) ??
+      songWeekPoints.set(songId, new Array(includedWeeks.length).fill(0)).get(songId)!;
+    arr[i] += points;
+  };
 
   if (chart) {
     // Individual chart: aggregate that chart's own entries/points.
@@ -702,6 +719,7 @@ export async function getPeriodStats(params: {
       if (!includedWeekIds.has(e.week_id)) continue;
       const a = getAgg(e.song_id);
       a.points += e.points;
+      addWeekPoints(e.song_id, e.week_id, e.points);
       if (e.position === 1) a.champions += 1;
       a.weekIds.add(e.week_id); a.chartIds.add(e.chart_id);
       a.peak = a.peak === null ? e.position : Math.min(a.peak, e.position);
@@ -720,6 +738,7 @@ export async function getPeriodStats(params: {
       if (!includedWeekIds.has(r.week_id)) continue;
       const a = getAgg(r.song_id);
       a.points += r.total_points; a.champions += r.champions;
+      addWeekPoints(r.song_id, r.week_id, r.total_points);
       a.weekIds.add(r.week_id);
       a.peak = a.peak === null ? r.rank : Math.min(a.peak, r.rank);
     }
@@ -731,7 +750,14 @@ export async function getPeriodStats(params: {
 
   const songRows = toSongRows(agg, base).filter((r) => r.totalPoints > 0);
   const artistRows = aggregateArtists(songRows, base);
-  return {
+  const trend: WeeklyTrend = {
+    weeks: includedWeeks.map((w) => ({ year: w.year, week: w.week })),
+    series: songRows.slice(0, 5).map((r) => ({
+      songId: r.songId, title: r.title, artist: r.artist,
+      points: songWeekPoints.get(r.songId) ?? new Array(includedWeeks.length).fill(0),
+    })),
+  };
+  return { trend,
     status: "ok" as const, period, year, quarter, fromWeek, toWeek,
     rangeFrom, rangeTo, periodLabel, years: base.years, weeks: base.weeks,
     weeksInYear, includedWeeks, charts: chartsInYear, chart,
@@ -747,6 +773,7 @@ export type ChartStats = {
   mostChampionWeeks: (StatsSongRow & { championWeekLabels: string[] })[];
   topSongs: StatsSongRow[];
   artistRows: StatsArtistRow[];
+  trend: WeeklyTrend;
 };
 
 export async function getChartStats(chartId: number) {
@@ -788,6 +815,25 @@ export async function getChartStats(chartId: number) {
   }
   championsList.sort((x, y) => y.year - x.year || y.week - x.week);
   const songRows = toSongRows(agg, base);
+  const trendWeeks = [...new Set(entries.map((e) => e.week_id))]
+    .map((id) => weekById.get(id)!)
+    .sort((a, b) => a.year - b.year || a.week - b.week);
+  const trendWeekIndex = new Map(trendWeeks.map((w, i) => [w.id, i]));
+  const trendPoints = new Map<number, number[]>();
+  for (const e of entries) {
+    const i = trendWeekIndex.get(e.week_id);
+    if (i === undefined) continue;
+    const arr = trendPoints.get(e.song_id) ??
+      trendPoints.set(e.song_id, new Array(trendWeeks.length).fill(0)).get(e.song_id)!;
+    arr[i] += e.points;
+  }
+  const trend: WeeklyTrend = {
+    weeks: trendWeeks.map((w) => ({ year: w.year, week: w.week })),
+    series: songRows.slice(0, 5).map((r) => ({
+      songId: r.songId, title: r.title, artist: r.artist,
+      points: trendPoints.get(r.songId) ?? new Array(trendWeeks.length).fill(0),
+    })),
+  };
   const stats: ChartStats = {
     submittedWeeks: new Set(entries.map((e) => e.week_id)).size,
     totalEntries: entries.length,
@@ -799,6 +845,7 @@ export async function getChartStats(chartId: number) {
       .sort((x, y) => y.champions - x.champions || y.totalPoints - x.totalPoints),
     topSongs: songRows,
     artistRows: aggregateArtists(songRows.filter((r) => r.totalPoints > 0), base),
+    trend,
   };
   return { status: "ok" as const, stats };
 }

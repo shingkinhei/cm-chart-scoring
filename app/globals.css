@@ -129,3 +129,23 @@ tr.forum-new-song td { background: rgba(255, 122, 158, 0.08); }
 .admin-row select, .admin-row input { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font: inherit; }
 .admin-row button { background: var(--accent); color: #1a1f36; border: 0; border-radius: 6px; padding: 8px 16px; font: inherit; font-weight: 600; cursor: pointer; }
 header.site nav { flex-wrap: wrap; }
+
+/* Charts (bar / line) */
+.viz-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px 18px; margin: 16px 0; }
+.viz-title { margin: 0 0 12px; font-size: 1rem; }
+.viz-bars { display: flex; flex-direction: column; gap: 7px; }
+.viz-bar-row { display: grid; grid-template-columns: minmax(110px, 220px) 1fr 44px; gap: 10px; align-items: center; font-size: 0.9rem; }
+.viz-bar-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.viz-bar-track { background: var(--surface-2); border-radius: 4px; height: 16px; overflow: hidden; }
+.viz-bar-fill { display: block; height: 100%; border-radius: 4px; min-width: 3px; }
+.viz-bar-value { text-align: right; font-weight: 700; }
+.viz-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.85rem; color: var(--muted); margin-bottom: 8px; }
+.viz-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.viz-swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.viz-svg { width: 100%; height: auto; display: block; }
+.viz-grid { stroke: var(--border); stroke-width: 1; }
+.viz-axis { fill: var(--muted); font-size: 12px; }
+@media (max-width: 640px) {
+  .viz-bar-row { grid-template-columns: minmax(84px, 130px) 1fr 36px; font-size: 0.82rem; }
+  .viz-card { padding: 12px; }
+}
