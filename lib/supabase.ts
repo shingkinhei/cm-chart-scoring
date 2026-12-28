@@ -274,16 +274,25 @@ export async function getRanking(year?: number, week?: number) {
   }
   // Year <-> week mapping: a requested year only maps to its own weeks.
   // No week (or a week that does not belong to that year) -> latest week
-  // of that year; a year with no weeks -> empty, never another year's week.
+  // of that year WITH ranking results, so a newly created empty week
+  // (e.g. next year's week 1) does not become the landing page;
+  // a year with no weeks -> empty, never another year's week.
+  const { data: rankedWeeks } = await supabase.from("weekly_ranking")
+    .select("week_id");
+  const rankedWeekIds = new Set(
+    (rankedWeeks ?? []).map((r: { week_id: number }) => r.week_id),
+  );
+  const latestRanked = (list: WeekRow[]) =>
+    list.find((w) => rankedWeekIds.has(w.id)) ?? list[0];
   let target: WeekRow | undefined;
   if (year !== undefined && Number.isFinite(year)) {
     const weeksInYear = weeks.filter((w) => w.year === year);
     if (!weeksInYear.length) {
       return { status: "empty" as const, week: null, weeks, years, requestedYear: year };
     }
-    target = weeksInYear.find((w) => w.week === week) ?? weeksInYear[0];
+    target = weeksInYear.find((w) => w.week === week) ?? latestRanked(weeksInYear);
   } else {
-    target = weeks[0];
+    target = latestRanked(weeks);
   }
   const { data: ranking, error } = await supabase.from("weekly_ranking")
     .select("song_id, total_points, chart_count, champions, runners_up, thirds, best_position, rank")

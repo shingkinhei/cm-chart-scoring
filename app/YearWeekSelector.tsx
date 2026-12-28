@@ -42,11 +42,9 @@ export default function YearWeekSelector({
         <select
           value={year ?? ""}
           onChange={(e) => {
-            const nextYear = Number(e.target.value);
-            const latest = weeks
-              .filter((w) => w.year === nextYear)
-              .sort((a, b) => b.week - a.week)[0];
-            go(nextYear, latest?.week);
+            // No explicit week: the server defaults to that year's
+            // latest week with results, skipping empty new weeks.
+            go(Number(e.target.value));
           }}
         >
           {yearOptions.length === 0 && <option value="">暫無年份</option>}
