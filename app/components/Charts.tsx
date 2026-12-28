@@ -21,7 +21,7 @@ export function BarChart({
       <div className="viz-bars">
         {items.map((item, i) => (
           <div className="viz-bar-row" key={`${item.label}-${i}`}
-            title={`${item.label}${item.sub ? `（${item.sub}）` : ""}：${item.value} ${unit}`}>
+            title={`${item.label}${item.sub ? `（${item.sub}）` : ""}：${Number.isInteger(item.value) ? item.value : item.value.toFixed(1)} ${unit}`}>
             <span className="viz-bar-label">
               {item.href
                 ? <Link href={item.href}>{item.label}</Link>
@@ -34,7 +34,7 @@ export function BarChart({
                 background: SERIES_COLORS[i % SERIES_COLORS.length],
               }} />
             </span>
-            <span className="viz-bar-value">{item.value}</span>
+            <span className="viz-bar-value">{Number.isInteger(item.value) ? item.value : item.value.toFixed(1)}</span>
           </div>
         ))}
       </div>

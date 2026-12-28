@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
-  ARTIST_TYPE_LABEL, type ArtistType, type StatsArtistRow,
+  ARTIST_TYPE_LABEL, formatPoints, type ArtistType, type StatsArtistRow,
 } from "@/lib/supabase";
 import { BarChart } from "@/app/components/Charts";
 
@@ -83,11 +83,11 @@ export default function ArtistStatsSection({ rows }: { rows: StatsArtistRow[] })
                 </button>
               </td>
               <td className="num">{s.count}</td>
-              <td className="num">{s.totalPoints}</td>
+              <td className="num">{formatPoints(s.totalPoints)}</td>
               <td className="num hide-sm">{s.champions}</td>
               <td className="song-title">{s.top
                 ? <Link href={`/artists/${s.top.artistId}`}>{s.top.name}</Link> : "—"}</td>
-              <td className="num">{s.top?.totalPoints ?? "—"}</td>
+              <td className="num">{s.top ? formatPoints(s.top.totalPoints) : "—"}</td>
             </tr>
           ))}
         </tbody>
@@ -116,9 +116,9 @@ export default function ArtistStatsSection({ rows }: { rows: StatsArtistRow[] })
                   <td className="song-title">
                     <Link href={`/artists/${row.artistId}`}>{row.name}</Link></td>
                   <td className="hide-sm">{ARTIST_TYPE_LABEL[row.artistType]}</td>
-                  <td className="num">{row.totalPoints}</td>
-                  <td className="num hide-sm">{row.leadPoints}</td>
-                  <td className="num hide-sm">{row.featuredPoints}</td>
+                  <td className="num">{formatPoints(row.totalPoints)}</td>
+                  <td className="num hide-sm">{formatPoints(row.leadPoints)}</td>
+                  <td className="num hide-sm">{formatPoints(row.featuredPoints)}</td>
                   <td className="num">{row.champions}
                     <span className="muted hide-sm">
                       （主唱 {row.leadChampions}／合唱 {row.featuredChampions}）</span>

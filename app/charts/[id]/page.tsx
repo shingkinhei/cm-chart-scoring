@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getChartDetail, getChartStats, ARTIST_TYPE_LABEL } from "@/lib/supabase";
+import { getChartDetail, getChartStats, ARTIST_TYPE_LABEL, formatPoints } from "@/lib/supabase";
 import YearWeekSelector from "@/app/YearWeekSelector";
 import { BarChart, PointsTrendChart } from "@/app/components/Charts";
 
@@ -115,7 +115,7 @@ export default async function ChartDetailPage({
                       ? <Link href={`/artists/${row.artistId}`}>{row.artist}</Link> : row.artist}</td>
                     <td className="num">{row.champions}</td>
                     <td className="hide-sm">{row.championWeekLabels.join("、")}</td>
-                    <td className="num hide-sm">{row.totalPoints}</td>
+                    <td className="num hide-sm">{formatPoints(row.totalPoints)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -154,7 +154,7 @@ export default async function ChartDetailPage({
                   <td className="song-title"><Link href={`/songs/${row.songId}`}>{row.title}</Link></td>
                   <td>{row.artistId
                     ? <Link href={`/artists/${row.artistId}`}>{row.artist}</Link> : row.artist}</td>
-                  <td className="num">{row.totalPoints}</td>
+                  <td className="num">{formatPoints(row.totalPoints)}</td>
                   <td className="num">{row.champions}</td>
                   <td className="num hide-sm">{row.weeksCharted}</td>
                   <td className="num hide-sm">{row.peak ?? "—"}</td>
@@ -164,7 +164,7 @@ export default async function ChartDetailPage({
           </table>
 
           <h2>歌手統計（頭 20 位）</h2>
-          <p className="muted">主唱同合唱分開列，合唱歌全分計入合唱歌手。</p>
+          <p className="muted">主唱同合唱分開列，歌手總分主唱全分、合唱半分（總分可有 .5）。</p>
           <table className="chart">
             <thead><tr>
               <th className="num">名次</th><th>歌手</th><th className="hide-sm">分類</th>
@@ -178,9 +178,9 @@ export default async function ChartDetailPage({
                   <td className="num rank">{i + 1}</td>
                   <td className="song-title"><Link href={`/artists/${row.artistId}`}>{row.name}</Link></td>
                   <td className="hide-sm">{ARTIST_TYPE_LABEL[row.artistType]}</td>
-                  <td className="num">{row.totalPoints}</td>
-                  <td className="num hide-sm">{row.leadPoints}</td>
-                  <td className="num hide-sm">{row.featuredPoints}</td>
+                  <td className="num">{formatPoints(row.totalPoints)}</td>
+                  <td className="num hide-sm">{formatPoints(row.leadPoints)}</td>
+                  <td className="num hide-sm">{formatPoints(row.featuredPoints)}</td>
                   <td className="num">{row.champions}
                     <span className="muted hide-sm">（主唱 {row.leadChampions}／合唱 {row.featuredChampions}）</span>
                   </td>

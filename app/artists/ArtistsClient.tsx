@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ARTIST_TYPE_LABEL, type ArtistSummary, type ArtistType } from "@/lib/supabase";
+import { ARTIST_TYPE_LABEL, formatPoints, type ArtistSummary, type ArtistType } from "@/lib/supabase";
 
 const TYPE_OPTIONS: { value: ArtistType | "all"; label: string }[] = [
   { value: "all", label: "全部" },
@@ -64,6 +64,8 @@ export default function ArtistsClient({ artists }: { artists: ArtistSummary[] })
               <th className="num">合唱歌曲</th>
               <th className="num">歌曲總數</th>
               <th className="num hide-sm">聯榜最高名次</th>
+              <th className="num hide-sm">主唱分</th>
+              <th className="num hide-sm">合唱分（半分）</th>
               <th className="num">累積分數</th>
             </tr>
           </thead>
@@ -78,7 +80,9 @@ export default function ArtistsClient({ artists }: { artists: ArtistSummary[] })
                 <td className="num">{a.featuredCount}</td>
                 <td className="num">{a.songCount}</td>
                 <td className="num hide-sm">{a.bestRank ?? "—"}</td>
-                <td className="num">{a.totalPoints}</td>
+                <td className="num hide-sm">{formatPoints(a.leadPoints)}</td>
+                <td className="num hide-sm">{formatPoints(a.featuredPoints)}</td>
+                <td className="num">{formatPoints(a.totalPoints)}</td>
               </tr>
             ))}
           </tbody>

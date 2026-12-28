@@ -377,6 +377,11 @@ export function collaboratorsInclude(
   return splitCollaborators(value).some((n) => normalizeTitle(n) === target);
 }
 
+/** Artist totals can land on .5 (featured = half points); show it only then. */
+export function formatPoints(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(1);
+}
+
 export type ArtistSongRole = "lead" | "featured";
 
 export type ArtistMappedSong = {
@@ -384,37 +389,48 @@ export type ArtistMappedSong = {
   leadArtist: string; collaborators: string | null;
   releaseDate: string | null; language: string | null;
   bestRank: number | null; totalPoints: number;
+  /** Points credited to this artist: lead = full, featured = half. */
+  creditedPoints: number;
   weeksCharted: number; champions: number;
 };
 
 export type ArtistSummary = {
   id: number; name: string; artistType: ArtistType;
   leadCount: number; featuredCount: number; songCount: number;
-  totalPoints: number; bestRank: number | null;
+  totalPoints: number; leadPoints: number; featuredPoints: number;
+  bestRank: number | null;
 };
 
 async function loadArtistMappingData() {
   const supabase = getSupabase();
   if (!supabase) return { status: "not-configured" as const };
+  // Paginated: weekly_ranking alone is well over the 1000-row cap, and a
+  // truncated read would silently understate artist totals.
   const [artistsRes, songsRes, linksRes, rankingRes] = await Promise.all([
-    supabase.from("artists").select("id, name, artist_type").order("name"),
-    supabase.from("songs").select("id, title, primary_artist_id, collaborators, release_date, language").order("title"),
-    supabase.from("song_artists").select("song_id, artist_id, role"),
-    supabase.from("weekly_ranking").select("song_id, total_points, champions, rank"),
+    fetchAllRows<any>(supabase, (f, t) => supabase.from("artists")
+      .select("id, name, artist_type").order("name").order("id").range(f, t)),
+    fetchAllRows<any>(supabase, (f, t) => supabase.from("songs")
+      .select("id, title, primary_artist_id, collaborators, release_date, language")
+      .order("title").order("id").range(f, t)),
+    fetchAllRows<any>(supabase, (f, t) => supabase.from("song_artists")
+      .select("song_id, artist_id, role").order("song_id").order("artist_id").range(f, t)),
+    fetchAllRows<any>(supabase, (f, t) => supabase.from("weekly_ranking")
+      .select("week_id, song_id, total_points, champions, rank")
+      .order("week_id").order("song_id").range(f, t)),
   ]);
   const err = artistsRes.error ?? songsRes.error ?? linksRes.error ?? rankingRes.error;
-  if (err) return { status: "error" as const, message: err.message };
+  if (err) return { status: "error" as const, message: err };
 
-  const artists = (artistsRes.data ?? []) as { id: number; name: string; artist_type: string | null }[];
-  const songs = (songsRes.data ?? []) as {
+  const artists = artistsRes.rows as { id: number; name: string; artist_type: string | null }[];
+  const songs = songsRes.rows as {
     id: number; title: string; primary_artist_id: number;
     collaborators: string | null; release_date: string | null; language: string | null;
   }[];
-  const links = (linksRes.data ?? []) as { song_id: number; artist_id: number; role: string }[];
+  const links = linksRes.rows as { song_id: number; artist_id: number; role: string }[];
 
   type Agg = { points: number; champions: number; weeks: number; bestRank: number | null };
   const agg = new Map<number, Agg>();
-  for (const r of (rankingRes.data ?? []) as any[]) {
+  for (const r of rankingRes.rows as any[]) {
     const a = agg.get(r.song_id) ?? { points: 0, champions: 0, weeks: 0, bestRank: null };
     if (r.rank <= 10) a.points += r.total_points;
     if (r.rank === 1) a.champions += 1;
@@ -454,6 +470,8 @@ async function loadArtistMappingData() {
         collaborators: s.collaborators ?? null,
         releaseDate: s.release_date ?? null, language: s.language ?? null,
         bestRank: a?.bestRank ?? null, totalPoints: a?.points ?? 0,
+        // Official artist method: lead full points, featured half.
+        creditedPoints: (a?.points ?? 0) * (role === "lead" ? 1 : 0.5),
         weeksCharted: a?.weeks ?? 0, champions: a?.champions ?? 0,
       });
     }
@@ -480,7 +498,11 @@ export async function getArtists() {
       leadCount: mapped.filter((s) => s.role === "lead").length,
       featuredCount: mapped.filter((s) => s.role === "featured").length,
       songCount: mapped.length,
-      totalPoints: mapped.reduce((sum, s) => sum + s.totalPoints, 0),
+      totalPoints: mapped.reduce((sum, s) => sum + s.creditedPoints, 0),
+      leadPoints: mapped.filter((s) => s.role === "lead")
+        .reduce((sum, s) => sum + s.creditedPoints, 0),
+      featuredPoints: mapped.filter((s) => s.role === "featured")
+        .reduce((sum, s) => sum + s.creditedPoints, 0),
       bestRank: ranks.length ? Math.min(...ranks) : null,
     };
   }).sort((x, y) => y.songCount - x.songCount || y.totalPoints - x.totalPoints ||
@@ -640,7 +662,10 @@ function aggregateArtists(
     lead.peak = lead.peak === null || (row.peak !== null && row.peak < lead.peak) ? row.peak : lead.peak;
     for (const artistId of base.featuredBySong.get(row.songId) ?? []) {
       const feat = get(artistId);
-      feat.featuredPoints += row.totalPoints; feat.featuredChampions += row.champions;
+      // Official artist method (2024 awards): lead full points, featured
+      // half points, on Top-10-weeks song totals. Totals may end in .5.
+      feat.featuredPoints += row.totalPoints / 2;
+      feat.featuredChampions += row.champions;
       feat.featuredSongs.add(row.songId);
       feat.peak = feat.peak === null || (row.peak !== null && row.peak < feat.peak) ? row.peak : feat.peak;
     }

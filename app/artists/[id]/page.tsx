@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ARTIST_TYPE_LABEL, getArtistDetail } from "@/lib/supabase";
+import { ARTIST_TYPE_LABEL, formatPoints, getArtistDetail } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +26,9 @@ export default async function ArtistDetailPage({
   const { artist, songs } = result;
   const lead = songs.filter((s) => s.role === "lead");
   const featured = songs.filter((s) => s.role === "featured");
-  const totalPoints = songs.reduce((sum, s) => sum + s.totalPoints, 0);
+  const leadPoints = lead.reduce((sum, s) => sum + s.creditedPoints, 0);
+  const featuredPoints = featured.reduce((sum, s) => sum + s.creditedPoints, 0);
+  const totalPoints = leadPoints + featuredPoints;
 
   return (
     <main>
@@ -35,7 +37,8 @@ export default async function ArtistDetailPage({
       <p className="muted">
         <span className="tag">{ARTIST_TYPE_LABEL[artist.artistType]}</span>{" "}
         主唱 {lead.length} 首・合唱 {featured.length} 首・共 {songs.length} 首
-        ・累積 {totalPoints} 分
+        ・累積 {formatPoints(totalPoints)} 分（主唱 {formatPoints(leadPoints)}
+        ＋合唱半分 {formatPoints(featuredPoints)}；官方計法：只計每週聯榜Top10週，主唱全分、合唱半分）
       </p>
       {songs.length === 0 ? (
         <div className="notice">
@@ -51,7 +54,7 @@ export default async function ArtistDetailPage({
               <th className="hide-sm">派台日期</th>
               <th className="num">聯榜最高</th>
               <th className="num hide-sm">上榜週數</th>
-              <th className="num">累積分數</th>
+              <th className="num">計入分數</th>
             </tr>
           </thead>
           <tbody>
@@ -71,7 +74,10 @@ export default async function ArtistDetailPage({
                 <td className="hide-sm">{s.releaseDate ?? "—"}</td>
                 <td className="num">{s.bestRank ?? "—"}</td>
                 <td className="num hide-sm">{s.weeksCharted || "—"}</td>
-                <td className="num">{s.totalPoints}</td>
+                <td className="num">{formatPoints(s.creditedPoints)}
+                  {s.role === "featured" && s.totalPoints > 0 && (
+                    <span className="muted">（歌曲 {formatPoints(s.totalPoints)}）</span>
+                  )}</td>
               </tr>
             ))}
           </tbody>
