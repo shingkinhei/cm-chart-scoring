@@ -21,6 +21,7 @@ export default function RootLayout({
               <Link href="/charts">榜單</Link>
               <Link href="/songs">歌曲</Link>
               <Link href="/artists">歌手</Link>
+              <Link href="/stats">統計</Link>
               <Link href="/settings">設定</Link>
               <Link href="/admin">管理員</Link>
               <Link href="/rules">計分規則</Link>
