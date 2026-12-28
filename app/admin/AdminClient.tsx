@@ -7,6 +7,7 @@ import { getSupabase } from "@/lib/supabase";
 import ForumImport from "./ForumImport";
 import ArtistMapping from "./ArtistMapping";
 import SongReleaseYear from "./SongReleaseYear";
+import SongArtistEditor from "./SongArtistEditor";
 
 const ADMIN_EMAIL = "shingkinhei@gmail.com";
 const MAX_ROWS = 20;
@@ -119,10 +120,10 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
         .range(0, 9999),
       supabase.from("charts").select("id, name, kind, active, year, form_active_date, to_active_date")
         .order("year", { ascending: false }).order("name"),
-      supabase.from("artists").select("id, name, artist_type").order("name"),
-      supabase.from("songs").select("id, title, normalized_title, primary_artist_id, collaborators, release_date, release_year").order("title"),
+      supabase.from("artists").select("id, name, artist_type").order("name").range(0, 9999),
+      supabase.from("songs").select("id, title, normalized_title, primary_artist_id, collaborators, release_date, release_year").order("title").range(0, 9999),
       supabase.from("years").select("year, starts_on, ends_on, label").order("year", { ascending: false }),
-      supabase.from("chart_entries").select("song_id, week_id"),
+      supabase.from("chart_entries").select("song_id, week_id").range(0, 99999),
     ]);
     // A failure in one list must not blank the week selector: populate
     // whatever loaded (weeks first) and only then surface the error.
@@ -938,6 +939,15 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
         )}
       </section>
 
+
+      {section === "admin" && supabase && (
+        <SongArtistEditor
+          supabase={supabase}
+          artists={artists}
+          songs={songs}
+          onChanged={loadBase}
+        />
+      )}
 
       {section === "admin" && (<ForumImport
         supabase={supabase}

@@ -1,0 +1,368 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { normalizeTitle, splitCollaborators } from "@/lib/supabase";
+
+type Artist = { id: number; name: string; artist_type?: string | null };
+type Song = {
+  id: number; title: string; normalized_title: string;
+  primary_artist_id: number; collaborators: string | null;
+  release_date?: string | null; release_year?: number | null;
+};
+
+const ARTIST_TYPES = [
+  { value: "male", label: "男歌手" },
+  { value: "female", label: "女歌手" },
+  { value: "group", label: "組合" },
+  { value: "mixed", label: "合作" },
+  { value: "unknown", label: "未分類" },
+] as const;
+
+const MAX_RESULTS = 30;
+
+export default function SongArtistEditor({
+  supabase, artists, songs, onChanged,
+}: {
+  supabase: SupabaseClient;
+  artists: Artist[];
+  songs: Song[];
+  onChanged: () => Promise<void> | void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  // ---- song editing ----
+  const [songQuery, setSongQuery] = useState("");
+  const [songId, setSongId] = useState<number | null>(null);
+  const [title, setTitle] = useState("");
+  const [primaryName, setPrimaryName] = useState("");
+  const [featuredText, setFeaturedText] = useState("");
+  const [releaseYear, setReleaseYear] = useState("");
+
+  // ---- artist editing ----
+  const [artistQuery, setArtistQuery] = useState("");
+  const [artistId, setArtistId] = useState<number | null>(null);
+  const [artistName, setArtistName] = useState("");
+  const [artistType, setArtistType] = useState<string>("unknown");
+
+  const artistNameById = useMemo(
+    () => new Map(artists.map((a) => [a.id, a.name])), [artists]);
+  const song = songs.find((s) => s.id === songId) ?? null;
+  const artist = artists.find((a) => a.id === artistId) ?? null;
+
+  const songResults = useMemo(() => {
+    const needle = normalizeTitle(songQuery);
+    if (!needle) return [];
+    return songs.filter((s) =>
+      normalizeTitle(s.title).includes(needle) ||
+      normalizeTitle(artistNameById.get(s.primary_artist_id) ?? "").includes(needle) ||
+      normalizeTitle(s.collaborators ?? "").includes(needle),
+    ).slice(0, MAX_RESULTS);
+  }, [songs, songQuery, artistNameById]);
+
+  const artistResults = useMemo(() => {
+    const needle = normalizeTitle(artistQuery);
+    if (!needle) return [];
+    return artists.filter((a) => normalizeTitle(a.name).includes(needle))
+      .slice(0, MAX_RESULTS);
+  }, [artists, artistQuery]);
+
+  function fail(msg: string) { setError(msg); setMessage(null); }
+
+  function selectSong(s: Song) {
+    setSongId(s.id);
+    setTitle(s.title);
+    setPrimaryName(artistNameById.get(s.primary_artist_id) ?? "");
+    setFeaturedText(s.collaborators ?? "");
+    setReleaseYear(
+      s.release_year ? String(s.release_year)
+        : s.release_date ? s.release_date.slice(0, 4) : "");
+    setError(null); setMessage(null);
+  }
+
+  function selectArtist(a: Artist) {
+    setArtistId(a.id);
+    setArtistName(a.name);
+    setArtistType(a.artist_type ?? "unknown");
+    setError(null); setMessage(null);
+  }
+
+  /** Resolve an artist by exact (normalised) name, creating it if new. */
+  async function ensureArtist(name: string): Promise<Artist> {
+    const existing = artists.find(
+      (a) => normalizeTitle(a.name) === normalizeTitle(name));
+    if (existing) return existing;
+    const { data, error: err } = await supabase
+      .from("artists")
+      .upsert({ name }, { onConflict: "name" })
+      .select("id, name, artist_type")
+      .single();
+    if (err) throw new Error(`儲存歌手「${name}」失敗：${err.message}`);
+    return data as Artist;
+  }
+
+  async function saveSong() {
+    if (!song) { fail("請先搜尋同揀一首歌。"); return; }
+    const newTitle = title.trim();
+    const newPrimary = primaryName.trim();
+    if (!newTitle) { fail("歌名唔可以空白。"); return; }
+    if (!newPrimary) { fail("主唱歌手唔可以空白。"); return; }
+    let year: number | null = null;
+    if (releaseYear.trim()) {
+      year = Number(releaseYear.trim());
+      if (!Number.isInteger(year) || year < 1900 || year > 2100) {
+        fail("推出年份要係 1900–2100 之間嘅整數，或者留空。");
+        return;
+      }
+    }
+    const featuredNames = [...new Map(
+      splitCollaborators(featuredText)
+        .filter((n) => normalizeTitle(n) !== normalizeTitle(newPrimary))
+        .map((n) => [normalizeTitle(n), n] as const),
+    ).values()];
+
+    setBusy(true); setError(null); setMessage(null);
+    try {
+      const primary = await ensureArtist(newPrimary);
+      const featured: Artist[] = [];
+      for (const name of featuredNames) featured.push(await ensureArtist(name));
+
+      const clash = songs.find((s) =>
+        s.id !== song.id &&
+        s.normalized_title === normalizeTitle(newTitle) &&
+        s.primary_artist_id === primary.id);
+      if (clash) {
+        fail(`${primary.name} 已經有一首同名歌曲「${clash.title}」（#${clash.id}），改完會同佢重複，請先處理重複歌曲。`);
+        return;
+      }
+
+      const { error: err } = await supabase.from("songs").update({
+        title: newTitle,
+        normalized_title: normalizeTitle(newTitle),
+        primary_artist_id: primary.id,
+        collaborators: featured.length
+          ? featured.map((a) => a.name).join(" / ") : null,
+        release_year: year,
+      }).eq("id", song.id);
+      if (err) { fail(`儲存歌曲失敗：${err.message}`); return; }
+
+      // Sync song_artists: primary row + featured rows (half points are
+      // applied at scoring time from role, share stays 1 as elsewhere).
+      const featuredIds = featured.map((a) => a.id);
+      let deleteQuery = supabase.from("song_artists").delete()
+        .eq("song_id", song.id).neq("role", "primary");
+      if (featuredIds.length)
+        deleteQuery = deleteQuery.not("artist_id", "in", `(${featuredIds.join(",")})`);
+      const { error: delFeatErr } = await deleteQuery;
+      if (delFeatErr) { fail(`歌曲已儲存，但移除舊合唱對應失敗：${delFeatErr.message}`); return; }
+
+      const { error: delPrimErr } = await supabase.from("song_artists").delete()
+        .eq("song_id", song.id).eq("role", "primary").neq("artist_id", primary.id);
+      if (delPrimErr) { fail(`歌曲已儲存，但移除舊主唱對應失敗：${delPrimErr.message}`); return; }
+
+      const { error: linkErr } = await supabase.from("song_artists").upsert(
+        [
+          { song_id: song.id, artist_id: primary.id, role: "primary", share: 1 },
+          ...featured.map((a) => ({
+            song_id: song.id, artist_id: a.id, role: "featured", share: 1,
+          })),
+        ],
+        { onConflict: "song_id,artist_id" },
+      );
+      if (linkErr) { fail(`歌曲已儲存，但歌手對應同步失敗：${linkErr.message}`); return; }
+
+      await onChanged();
+      setMessage(
+        `已儲存「${newTitle}」— 主唱 ${primary.name}` +
+        (featured.length ? `、合唱 ${featured.map((a) => a.name).join("、")}` : "、冇合唱") +
+        (year ? `、${year} 年推出` : "、推出年份留空") + "。");
+    } catch (err) {
+      fail(err instanceof Error ? err.message : "儲存失敗，請再試。");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveArtist() {
+    if (!artist) { fail("請先搜尋同揀一位歌手。"); return; }
+    const newName = artistName.trim();
+    if (!newName) { fail("歌手名唔可以空白。"); return; }
+    const clash = artists.find((a) =>
+      a.id !== artist.id && normalizeTitle(a.name) === normalizeTitle(newName));
+    if (clash) {
+      fail(`已經有歌手叫「${clash.name}」（#${clash.id}），改名會重複；如要合併兩位歌手，請用設定頁嘅歌手歌曲對應逐首轉移。`);
+      return;
+    }
+    setBusy(true); setError(null); setMessage(null);
+    try {
+      const { error: err } = await supabase.from("artists")
+        .update({ name: newName, artist_type: artistType })
+        .eq("id", artist.id);
+      if (err) { fail(`儲存歌手失敗：${err.message}`); return; }
+
+      // Keep legacy collaborators text in sync when the name changes,
+      // so featured credits still match this artist by name.
+      if (normalizeTitle(newName) !== normalizeTitle(artist.name)) {
+        const affected = songs.filter((s) =>
+          splitCollaborators(s.collaborators)
+            .some((n) => normalizeTitle(n) === normalizeTitle(artist.name)));
+        for (const s of affected) {
+          const names = splitCollaborators(s.collaborators).map((n) =>
+            normalizeTitle(n) === normalizeTitle(artist.name) ? newName : n);
+          const { error: textErr } = await supabase.from("songs")
+            .update({ collaborators: names.join(" / ") }).eq("id", s.id);
+          if (textErr) {
+            fail(`歌手已儲存，但更新「${s.title}」合唱文字失敗：${textErr.message}`);
+            return;
+          }
+        }
+      }
+      await onChanged();
+      const typeLabel = ARTIST_TYPES.find((t) => t.value === artistType)?.label;
+      setMessage(`已儲存歌手「${newName}」（${typeLabel}）。`);
+    } catch (err) {
+      fail(err instanceof Error ? err.message : "儲存失敗，請再試。");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <section className="admin-card">
+        <h2>修改歌曲資料</h2>
+        <p className="muted">
+          搜尋歌名／主唱／合唱揀歌，改歌名、主唱、合唱歌手（用「/」分隔多位，
+          冇就留空；新歌手名會自動建立）同推出年份。儲存會同步歌手對應表，
+          合唱計半分。公開頁：<Link href="/songs">歌曲列表 →</Link>
+        </p>
+        {error && <p className="admin-error">{error}</p>}
+        {message && <p className="admin-success">{message}</p>}
+        <div className="admin-row">
+          <label>搜尋歌曲
+            <input
+              value={songQuery} placeholder="歌名或歌手名"
+              onChange={(e) => setSongQuery(e.target.value)}
+            />
+          </label>
+          <span className="muted">
+            {songQuery.trim()
+              ? `搵到 ${songResults.length} 首${songResults.length === MAX_RESULTS ? "（只顯示頭 30 首，請收窄搜尋）" : ""}`
+              : `共 ${songs.length} 首歌`}
+          </span>
+        </div>
+        {songResults.length > 0 && (
+          <ul className="admin-chart-list">
+            {songResults.map((s) => (
+              <li key={s.id}>
+                <span>
+                  {s.title}
+                  <span className="muted">
+                    （{artistNameById.get(s.primary_artist_id) ?? "—"}
+                    {s.collaborators ? ` feat. ${s.collaborators}` : ""}
+                    {s.release_year ? `・${s.release_year}` : ""}）
+                  </span>
+                </span>
+                <button type="button" disabled={busy} onClick={() => selectSong(s)}>
+                  {songId === s.id ? "編輯中" : "揀呢首"}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {song && (
+          <div className="admin-row">
+            <label>歌名
+              <input value={title} onChange={(e) => setTitle(e.target.value)} />
+            </label>
+            <label>主唱歌手
+              <input
+                list="song-artist-editor-artists" value={primaryName}
+                onChange={(e) => setPrimaryName(e.target.value)}
+              />
+            </label>
+            <label>合唱歌手（/ 分隔，可留空）
+              <input
+                value={featuredText} placeholder="例如 Serrini / 陳蕾"
+                onChange={(e) => setFeaturedText(e.target.value)}
+              />
+            </label>
+            <label>推出年份
+              <input
+                type="number" min={1900} max={2100} value={releaseYear}
+                placeholder="留空 = 未知" style={{ width: 110 }}
+                onChange={(e) => setReleaseYear(e.target.value)}
+              />
+            </label>
+            <button type="button" disabled={busy} onClick={() => void saveSong()}>
+              {busy ? "儲存中…" : "儲存歌曲"}
+            </button>
+            <Link href={`/songs/${song.id}`}>睇歌曲頁 →</Link>
+          </div>
+        )}
+        <datalist id="song-artist-editor-artists">
+          {artists.map((a) => <option key={a.id} value={a.name} />)}
+        </datalist>
+      </section>
+
+      <section className="admin-card">
+        <h2>修改歌手資料</h2>
+        <p className="muted">
+          搜尋揀歌手，改名同分類（男／女／組合／合作／未分類）。
+          改名會同步歌曲合唱文字入面嘅舊名。公開頁：<Link href="/artists">歌手列表 →</Link>
+        </p>
+        <div className="admin-row">
+          <label>搜尋歌手
+            <input
+              value={artistQuery} placeholder="歌手名"
+              onChange={(e) => setArtistQuery(e.target.value)}
+            />
+          </label>
+          <span className="muted">
+            {artistQuery.trim()
+              ? `搵到 ${artistResults.length} 位${artistResults.length === MAX_RESULTS ? "（只顯示頭 30 位，請收窄搜尋）" : ""}`
+              : `共 ${artists.length} 位歌手`}
+          </span>
+        </div>
+        {artistResults.length > 0 && (
+          <ul className="admin-chart-list">
+            {artistResults.map((a) => (
+              <li key={a.id}>
+                <span>
+                  {a.name}
+                  <span className="muted">
+                    （{ARTIST_TYPES.find((t) => t.value === (a.artist_type ?? "unknown"))?.label ?? "未分類"}）
+                  </span>
+                </span>
+                <button type="button" disabled={busy} onClick={() => selectArtist(a)}>
+                  {artistId === a.id ? "編輯中" : "揀呢位"}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {artist && (
+          <div className="admin-row">
+            <label>歌手名
+              <input value={artistName} onChange={(e) => setArtistName(e.target.value)} />
+            </label>
+            <label>分類
+              <select value={artistType} onChange={(e) => setArtistType(e.target.value)}>
+                {ARTIST_TYPES.map((t) => (
+                  <option key={t.value} value={t.value}>{t.label}</option>
+                ))}
+              </select>
+            </label>
+            <button type="button" disabled={busy} onClick={() => void saveArtist()}>
+              {busy ? "儲存中…" : "儲存歌手"}
+            </button>
+            <Link href={`/artists/${artist.id}`}>睇歌手頁 →</Link>
+          </div>
+        )}
+      </section>
+    </>
+  );
+}
