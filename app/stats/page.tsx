@@ -188,6 +188,10 @@ export default async function StatsPage({
         按季、按年或指定週範圍統計聯榜分數，亦可只睇個別會員榜。
         季度以週數劃分（Q1 第 1–13 週、Q2 第 14–26 週、Q3 第 27–39 週、Q4 第 40–53 週）。
         歌手分數主唱同合唱分開列，合唱歌全分計入合唱歌手。
+        全年計法：只計每週聯榜Top10週數分數（官方頒獎禮計法）——
+        歌曲嗰週聯榜排頭十先計嗰週分數，季／週範圍同歌手總分同一計法；
+        冠軍週數即聯榜冠軍週數，上榜週數即入聯榜頭十週數。
+        個別會員榜統計不受影響，仍以該榜名次計分。
       </p>
       {result.status === "not-configured" && (
         <div className="notice"><p>尚未接駁 Supabase。</p></div>
@@ -219,7 +223,7 @@ export default async function StatsPage({
             總分 {result.totalPoints}。
             {result.chart
               ? "個別榜以該榜名次計分（頭 10 位 12–3 分），冠軍週數即該榜冠軍週數，最高名次即該榜最高位置。"
-              : "全部榜以每週聯榜分數累計，冠軍週數即各會員榜冠軍次數總和，最高名次即聯榜最高名次。"}
+              : "全部榜只計每週聯榜Top10週數分數（官方頒獎禮計法），冠軍週數即聯榜冠軍週數，上榜週數即入聯榜頭十週數，最高名次即聯榜最高名次。"}
           </p>
           {result.songRows.length === 0 ? (
             <div className="notice"><p>呢段期間暫時未有計分資料。</p></div>

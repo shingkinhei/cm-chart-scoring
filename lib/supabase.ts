@@ -159,7 +159,9 @@ export async function getSongs(): Promise<
   for (const r of (rankingRes.data ?? []) as any[]) {
     const w = weekMap.get(r.week_id); if (!w) continue;
     const a = agg.get(r.song_id) ?? { points: 0, champions: 0, weekIds: new Set(), years: new Set(), bestRank: null, latestKey: -1, latestYear: null, latestWeek: null, latestRank: null, latestPoints: null };
-    a.points += r.total_points; a.champions += r.champions;
+    // Official annual method: only weeks ranked in the joint Top 10 count.
+    if (r.rank <= 10) a.points += r.total_points;
+    if (r.rank === 1) a.champions += 1;
     a.weekIds.add(r.week_id); a.years.add(w.year);
     a.bestRank = a.bestRank === null ? r.rank : Math.min(a.bestRank, r.rank);
     const key = w.year * 100 + w.week;
@@ -229,8 +231,9 @@ export async function getSongDetail(id: number): Promise<
     collaborators: (song as any).collaborators ?? null,
     artistType: artistTypeOf((song as any).artists),
     years: [...new Set(history.map((h) => h.year))].sort((a, b) => b - a),
-    cumulativePoints: history.reduce((s, h) => s + h.points, 0),
-    champions: history.reduce((s, h) => s + h.champions, 0),
+    // Official annual method: only joint-Top-10 weeks count; champions = joint #1 weeks.
+    cumulativePoints: history.reduce((s, h) => s + (h.rank <= 10 ? h.points : 0), 0),
+    champions: history.filter((h) => h.rank === 1).length,
     weeksCharted: history.length,
     bestRank: history.length ? Math.min(...history.map((h) => h.rank)) : null,
     latestYear: latest?.year ?? null, latestWeek: latest?.week ?? null,
@@ -413,7 +416,9 @@ async function loadArtistMappingData() {
   const agg = new Map<number, Agg>();
   for (const r of (rankingRes.data ?? []) as any[]) {
     const a = agg.get(r.song_id) ?? { points: 0, champions: 0, weeks: 0, bestRank: null };
-    a.points += r.total_points; a.champions += r.champions; a.weeks += 1;
+    if (r.rank <= 10) a.points += r.total_points;
+    if (r.rank === 1) a.champions += 1;
+    a.weeks += 1;
     a.bestRank = a.bestRank === null ? r.rank : Math.min(a.bestRank, r.rank);
     agg.set(r.song_id, a);
   }
@@ -758,16 +763,25 @@ export async function getPeriodStats(params: {
       a.peak = a.peak === null ? e.position : Math.min(a.peak, e.position);
     }
   } else {
-    // All charts: aggregate the joint weekly_ranking over the period.
+    // All charts, official annual/quarter/range method (verified against
+    // the 2024 awards): a week's points only count if the song ranked in
+    // that week's joint Top 10. Rank comes from weekly_ranking, so ties
+    // are handled exactly as in the weekly joint chart. Champions are
+    // joint-#1 weeks; weeksCharted counts joint-Top-10 weeks.
+    const top10WeekSongs = new Set<string>();
     for (const r of periodRanking) {
+      if (r.rank > 10) continue;
+      top10WeekSongs.add(`${r.week_id}:${r.song_id}`);
       const a = getAgg(r.song_id);
-      a.points += r.total_points; a.champions += r.champions;
+      a.points += r.total_points;
+      if (r.rank === 1) a.champions += 1;
       addWeekPoints(r.song_id, r.week_id, r.total_points);
       a.weekIds.add(r.week_id);
       a.peak = a.peak === null ? r.rank : Math.min(a.peak, r.rank);
     }
     for (const e of periodEntries) {
       if (e.points <= 0) continue;
+      if (!top10WeekSongs.has(`${e.week_id}:${e.song_id}`)) continue;
       getAgg(e.song_id).chartIds.add(e.chart_id);
     }
   }

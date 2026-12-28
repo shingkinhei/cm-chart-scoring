@@ -10,7 +10,7 @@ export default async function ArtistsPage() {
       <h2>歌手</h2>
       <p className="muted">
         每位歌手對應嘅歌曲：主唱計主唱歌曲，合唱（feat.／合作）計合唱歌曲。
-        撳歌手名睇全部歌曲。
+        撳歌手名睇全部歌曲。總分全年計法：只計每週聯榜Top10週數分數（官方頒獎禮計法）。
       </p>
       {result.status === "not-configured" && (
         <div className="notice"><p>尚未接駁 Supabase。</p></div>

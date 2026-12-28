@@ -10,6 +10,7 @@ export default async function SongsPage() {
   return (
     <main>
       <h2>歌曲</h2>
+      <p className="muted">累計分全年計法：只計每週聯榜Top10週數分數（官方頒獎禮計法）；冠軍即聯榜冠軍週數。</p>
       {result.status === "not-configured" && (
         <div className="notice"><p><strong>尚未接駁 Supabase。</strong>請設定 <code>NEXT_PUBLIC_SUPABASE_URL</code> 同 <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code> 後再嚟睇歌曲列表。</p></div>
       )}
