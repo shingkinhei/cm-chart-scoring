@@ -1,0 +1,42 @@
+-- Credits batch4: researched 2026-12-28 (Wikipedia/KKBOX/JOOX/Media Asia/my903/MV descriptions), / separated, null=unknown/confident only
+-- Note: several listed title/artist pairings have no documented version by that artist (possible DB artist misattribution); those are omitted, see report. Cover-original 詞/曲 only where song identity clear, 編/監 left null.
+with v(title,artist,lyricist,composer,arranger,producer) as (values
+('我們都（可以）是天使','謝雅兒','林夕','林家謙',null,null),
+('梨子','陳健安','許弘毅','陳健安','賴映彤','賴映彤/陳健安'),
+('齊柏林飛船','馮允謙','梁栢堅','馮允謙','Matt Chow','T-Ma'),
+('月亮代表我','moon tang','黃偉文','moon tang/Nic Tsui/musicbyAP/Eason YH Chan/Daniel Toh','Nic Tsui/Justin Yau','moon tang/Nic Tsui'),
+('冬季限定','林家謙','陳詠謙','林家謙','林家謙','林家謙'),
+('我可能是迴避型','Kiri T','Chung Shuo','Kiri T/Enoch Cheng','Enoch Cheng','Enoch Cheng'),
+('小房間','何韻詩','何韻詩','何韻詩','李端嫻/何韻詩','黃耀明/何韻詩/李端嫻'),
+('木漏日','RubberBand','Tim Lui','RubberBand','RubberBand/Patrick Lui','RubberBand/Patrick Lui'),
+('藍染','Amy Lo','小克','吳林峰','Justin Yau','吳林峰'),
+('悲傷的後勁','陳健安','陳健安','陳健安','賴映彤','賴映彤/陳健安'),
+('風旅','炎明熹','Oscar','KOKIA','KOKIA','Edward Chan'),
+('取消追蹤','林暐竣','Oscar','林暐竣','林暐竣/Fritz W/Ryan.P','林暐竣'),
+('枇杷','黃妍','雷暐樂','黃妍/Daniel Toh',null,null),
+('真的不是故意的','Kiri T','甄敏延','周錫漢','Kiri T/LOKA/黃兆銘','周錫漢/Kiri T'),
+('清白之身','陳凱詠','林夕','謝芊彤','hirsk','蔡德才'),
+('華富一號','黃淑蔓','梁栢堅','崔展鴻','崔展鴻','崔展鴻'),
+('我們曾經白頭到老','吳林峰','陳詠燊',null,null,null),
+('我看見今晚的月色很美，你呢？','林家謙','Sinnie Ng','Chick Chan/Sinnie Ng',null,null),
+('二十還好','蘇慧恩','MJ Tam','謝日昇',null,null),
+('我們曾經白頭到老','陳健安','陳詠燊',null,null,null),
+('有你聽我的故事','林家謙','周耀輝','林家謙','林家謙/Vigilant Nation Entertainment','林家謙'),
+('引我笑','雲浩影','黃偉文','Yungie','Nic Tsui/黃兆銘','徐浩'),
+('人間缺憾美','馮允謙','梁嘉茵','馮允謙/陳考威/黃兆銘','黃兆銘','陳考威'),
+('快照','陳柏宇',null,'馮允謙',null,null),
+('我永遠記得','RubberBand','Tim Lui','RubberBand/雷柏熹','RubberBand/雷柏熹','RubberBand/雷柏熹'),
+('慢性分手','雲浩影','小克','吳林峰','Justin Yau','王雙駿'),
+('大數據以為我還愛你','Zpecial','陳詠謙','康聰@Zpecial',null,null),
+('一杯','RubberBand','Tim Lui','RubberBand','RubberBand/雷柏熹','RubberBand/雷柏熹'),
+('白髮齊眉','鄧小巧','鄧小巧',null,null,null),
+('SNOWMAN','林家謙','陳銘洋/林家謙','林家謙','林家謙','林家謙'),
+('I am All Alone','黃淑蔓','薑檸樂/SHIMICA','SHIMICA/Feanna Wong','溫應鴻','SHIMICA'),
+('Breathe...','馮允謙','小克/馮允謙','馮允謙','葉澍暉','周錫漢'),
+('燈神','王家晴','黃偉文','Y.Siu',null,null),
+('雙兒','周國賢','梁栢堅',null,'周國賢/趙浩權','周國賢/趙浩權'),
+('三生有幸','周殷廷','周殷廷/林寶','周殷廷','黃兆銘','周殷廷'),
+('CHANGE','曾比特','Oscar','Kudos Lam/Lee Ching','蘇道哲','蘇道哲')
+) update songs s set lyricist=coalesce(v.lyricist,s.lyricist),composer=coalesce(v.composer,s.composer),arranger=coalesce(v.arranger,s.arranger),producer=coalesce(v.producer,s.producer)
+from v join artists a on a.name=v.artist where s.title=v.title and s.primary_artist_id=a.id;
+select count(*) filter (where lyricist is not null) lyricist_filled, count(*) total from songs;
