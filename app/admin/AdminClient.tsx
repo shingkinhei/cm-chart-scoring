@@ -115,7 +115,8 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
     if (!supabase) return;
     const [weeksRes, chartsRes, artistsRes, songsRes, yearsRes, entriesRes] = await Promise.all([
       supabase.from("weeks").select("id, year, week")
-        .order("year", { ascending: false }).order("week", { ascending: false }),
+        .order("year", { ascending: false }).order("week", { ascending: false })
+        .range(0, 9999),
       supabase.from("charts").select("id, name, kind, active, year, form_active_date, to_active_date")
         .order("year", { ascending: false }).order("name"),
       supabase.from("artists").select("id, name, artist_type").order("name"),
@@ -123,12 +124,15 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
       supabase.from("years").select("year, starts_on, ends_on, label").order("year", { ascending: false }),
       supabase.from("chart_entries").select("song_id, week_id"),
     ]);
+    // A failure in one list must not blank the week selector: populate
+    // whatever loaded (weeks first) and only then surface the error.
     const firstError = weeksRes.error ?? chartsRes.error ?? artistsRes.error ?? songsRes.error ?? yearsRes.error;
     if (firstError) {
       setError(`讀取資料失敗：${firstError.message}`);
-      return;
     }
-    const loadedWeeks = (weeksRes.data ?? []) as Week[];
+    const loadedWeeks = ((weeksRes.data ?? []) as Week[])
+      .slice()
+      .sort((a, b) => b.year - a.year || b.week - a.week);
     setWeeks(loadedWeeks);
     const loadedCharts = (chartsRes.data ?? []) as Chart[];
     setCharts(loadedCharts);
@@ -151,8 +155,26 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
         Object.entries(bySong).map(([id, ys]) => [id, [...ys].sort((a, b) => b - a)]),
       ));
     }
-    setWeekId((prev) => prev ?? loadedWeeks[0]?.id ?? null);
-    setWeekYear((prev) => prev ?? loadedWeeks[0]?.year ?? null);
+    // Default to the latest week WITH entries, not merely the latest
+    // week row: a newly created empty week (e.g. 2027 week 1) otherwise
+    // becomes the landing selection and the editor looks unselectable /
+    // blank. Probe candidates newest-first; normally 1-2 queries.
+    let defaultWeek: Week | undefined = loadedWeeks[0];
+    for (const candidate of loadedWeeks) {
+      const { data: probe, error: probeErr } = await supabase
+        .from("chart_entries").select("week_id").eq("week_id", candidate.id).limit(1);
+      if (probeErr) break;
+      if (probe && probe.length > 0) { defaultWeek = candidate; break; }
+    }
+    setWeekId((prev) =>
+      prev !== null && loadedWeeks.some((w) => w.id === prev)
+        ? prev
+        : defaultWeek?.id ?? null);
+    setWeekYear((prev) => {
+      // Keep a deliberately chosen year; otherwise follow the default week.
+      if (prev !== null && loadedWeeks.some((w) => w.year === prev)) return prev;
+      return defaultWeek?.year ?? prev;
+    });
   }, [supabase]);
 
   useEffect(() => {
@@ -213,6 +235,15 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
   useEffect(() => {
     if (isAdmin) void loadEntries();
   }, [isAdmin, loadEntries]);
+
+  // Charts belong to one year: when the selected year changes, drop a
+  // chart from another year so entries never load/save against a
+  // mismatched week/chart pair.
+  useEffect(() => {
+    if (chartId === null || weekYear === null) return;
+    const chart = charts.find((c) => c.id === chartId);
+    if (chart && chart.year !== weekYear) setChartId(null);
+  }, [chartId, weekYear, charts]);
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -654,7 +685,61 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
     ...weeks.map((w) => w.year),
   ])].sort((a, b) => b - a);
   const effectiveWeekYear = weekYear ?? selectedWeek?.year ?? weekYearOptions[0];
-  const weeksInYear = weeks.filter((w) => w.year === effectiveWeekYear);
+  const weeksInYear = weeks
+    .filter((w) => w.year === effectiveWeekYear)
+    .sort((a, b) => b.week - a.week);
+  const chartsInWeekYear = effectiveWeekYear === undefined
+    ? charts
+    : charts.filter((c) => c.year === effectiveWeekYear);
+
+  // Shared year <-> week selector, rendered both in the 週數 card and
+  // inside 入榜編輯 (which previously had no week selector at all, so
+  // the week could not be changed from the editor). Both instances
+  // drive the same weekYear/weekId state and stay in sync.
+  const weekSelector = (
+    <>
+      <label>
+        年份
+        <select
+          aria-label="年份"
+          value={effectiveWeekYear ?? ""}
+          onChange={(e) => {
+            const nextYear = Number(e.target.value);
+            setWeekYear(nextYear);
+            // Map to that year's latest week; no weeks -> 暫無週數.
+            const latest = weeks
+              .filter((w) => w.year === nextYear)
+              .sort((a, b) => b.week - a.week)[0];
+            setWeekId(latest?.id ?? null);
+          }}
+        >
+          <option value="" disabled>— 揀年份 —</option>
+          {weekYearOptions.map((y) => (
+            <option key={y} value={y}>{y} 年</option>
+          ))}
+        </select>
+      </label>
+      <label>
+        週數
+        <select
+          aria-label="週數"
+          value={selectedWeek && selectedWeek.year === effectiveWeekYear ? selectedWeek.id : ""}
+          disabled={weeksInYear.length === 0}
+          onChange={(e) => setWeekId(e.target.value ? Number(e.target.value) : null)}
+        >
+          <option value="" disabled>
+            {weeksInYear.length === 0 ? "暫無週數" : "— 揀週數 —"}
+          </option>
+          {weeksInYear.map((w) => (
+            <option key={w.id} value={w.id}>第 {w.week} 週</option>
+          ))}
+        </select>
+      </label>
+      {weeksInYear.length === 0 && effectiveWeekYear !== undefined && (
+        <span className="muted">{effectiveWeekYear} 年暫無週數，可用右邊建立</span>
+      )}
+    </>
+  );
   const missingCharts = charts.filter(
     (c) => c.active && !submittedIds.has(c.id) &&
       (!selectedWeek || c.year === selectedWeek.year),
@@ -700,43 +785,7 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
       {section === "admin" && (<section className="admin-card">
         <h2>週數</h2>
         <div className="admin-row">
-          <label>
-            年份
-            <select
-              value={effectiveWeekYear ?? ""}
-              onChange={(e) => {
-                const nextYear = Number(e.target.value);
-                setWeekYear(nextYear);
-                // Map to that year's latest week; no weeks -> 暫無週數.
-                const latest = weeks
-                  .filter((w) => w.year === nextYear)
-                  .sort((a, b) => b.week - a.week)[0];
-                setWeekId(latest?.id ?? null);
-              }}
-            >
-              {weekYearOptions.length === 0 && <option value="">暫無年份</option>}
-              {weekYearOptions.map((y) => (
-                <option key={y} value={y}>{y} 年</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            週數
-            <select
-              value={selectedWeek && selectedWeek.year === effectiveWeekYear ? selectedWeek.id : ""}
-              disabled={weeksInYear.length === 0}
-              onChange={(e) => setWeekId(e.target.value ? Number(e.target.value) : null)}
-            >
-              {weeksInYear.length === 0
-                ? <option value="">暫無週數</option>
-                : weeksInYear.map((w) => (
-                  <option key={w.id} value={w.id}>第 {w.week} 週</option>
-                ))}
-            </select>
-          </label>
-          {weeksInYear.length === 0 && effectiveWeekYear !== undefined && (
-            <span className="muted">{effectiveWeekYear} 年暫無週數</span>
-          )}
+          {weekSelector}
           <label>
             年份
             <input type="number" value={newYear} onChange={(e) => setNewYear(Number(e.target.value))} />
@@ -948,8 +997,9 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
       )}
 
       {section === "admin" && (<section className="admin-card">
-        <h2>入榜編輯</h2>
+        <h2>入榜編輯{selectedWeek ? `（${selectedWeek.year} 年第 ${selectedWeek.week} 週）` : ""}</h2>
         <div className="admin-row">
+          {weekSelector}
           <label>
             會員榜
             <select
@@ -957,11 +1007,14 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
               onChange={(e) => setChartId(e.target.value ? Number(e.target.value) : null)}
             >
               <option value="">— 揀會員榜 —</option>
-              {charts.map((c) => (
+              {chartsInWeekYear.map((c) => (
                 <option key={c.id} value={c.id}>{c.name}（{c.year}）</option>
               ))}
             </select>
           </label>
+          {chartsInWeekYear.length === 0 && effectiveWeekYear !== undefined && (
+            <span className="muted">{effectiveWeekYear} 年未有會員榜，去榜單頁加入</span>
+          )}
           <label>
             全部名次推出年份（預設）
             <select
