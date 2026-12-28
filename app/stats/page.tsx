@@ -1,15 +1,15 @@
 import Link from "next/link";
 import {
-  getPeriodStats, ARTIST_TYPE_LABEL,
-  type StatsArtistRow, type StatsSongRow, type OwnerStatsRow,
+  getPeriodStats,
+  type StatsSongRow, type OwnerStatsRow,
 } from "@/lib/supabase";
 import StatsControls from "./StatsControls";
+import ArtistStatsSection from "./ArtistStatsSection";
 import { BarChart, PointsTrendChart } from "@/app/components/Charts";
 
 export const dynamic = "force-dynamic";
 
 const SONG_LIMIT = 100;
-const ARTIST_LIMIT = 50;
 
 function SongStatsTable({ rows, peakLabel }: { rows: StatsSongRow[]; peakLabel: string }) {
   return (
@@ -39,39 +39,6 @@ function SongStatsTable({ rows, peakLabel }: { rows: StatsSongRow[]; peakLabel: 
     </table>
   );
 }
-
-function ArtistStatsTable({ rows }: { rows: StatsArtistRow[] }) {
-  return (
-    <table className="chart">
-      <thead><tr>
-        <th className="num">名次</th><th>歌手</th><th className="hide-sm">分類</th>
-        <th className="num">總分</th><th className="num hide-sm">主唱分</th>
-        <th className="num hide-sm">合唱分</th><th className="num">冠軍</th>
-        <th className="num hide-sm">歌曲數</th><th className="num hide-sm">最高名次</th>
-      </tr></thead>
-      <tbody>
-        {rows.map((row, i) => (
-          <tr key={row.artistId} className={i === 0 ? "champion top10" : i < 10 ? "top10" : ""}>
-            <td className="num rank">{i + 1}</td>
-            <td className="song-title"><Link href={`/artists/${row.artistId}`}>{row.name}</Link></td>
-            <td className="hide-sm">{ARTIST_TYPE_LABEL[row.artistType]}</td>
-            <td className="num">{row.totalPoints}</td>
-            <td className="num hide-sm">{row.leadPoints}</td>
-            <td className="num hide-sm">{row.featuredPoints}</td>
-            <td className="num">{row.champions}
-              <span className="muted hide-sm">（主唱 {row.leadChampions}／合唱 {row.featuredChampions}）</span>
-            </td>
-            <td className="num hide-sm">{row.songCount}
-              <span className="muted">（主唱 {row.leadSongCount}／合唱 {row.featuredSongCount}）</span>
-            </td>
-            <td className="num hide-sm">{row.peak ?? "—"}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
 
 const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
 
@@ -246,9 +213,7 @@ export default async function StatsPage({
                 rows={result.songRows.slice(0, SONG_LIMIT)}
                 peakLabel={result.chart ? "該榜最高" : "聯榜最高"}
               />
-              <h2>歌手統計{result.artistRows.length > ARTIST_LIMIT
-                ? `（頭 ${ARTIST_LIMIT} 位）` : `（${result.artistRows.length} 位）`}</h2>
-              <ArtistStatsTable rows={result.artistRows.slice(0, ARTIST_LIMIT)} />
+              <ArtistStatsSection rows={result.artistRows} />
             </>
           )}
 
