@@ -1,7 +1,7 @@
 import Link from "next/link";
 import {
-  getPeriodStats,
-  type StatsSongRow, type OwnerStatsRow,
+  getPeriodStats, CREDIT_ROLES, formatPoints,
+  type StatsSongRow, type OwnerStatsRow, type StatsCreditRow,
 } from "@/lib/supabase";
 import StatsControls from "./StatsControls";
 import ArtistStatsSection from "./ArtistStatsSection";
@@ -33,6 +33,31 @@ function SongStatsTable({ rows, peakLabel }: { rows: StatsSongRow[]; peakLabel: 
             <td className="num hide-sm">{row.weeksCharted}</td>
             <td className="num hide-sm">{row.peak ?? "—"}</td>
             <td className="num hide-sm">{row.chartCount}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function CreditTable({ rows }: { rows: StatsCreditRow[] }) {
+  if (!rows.length) return <p className="muted">呢段期間未有已填寫嘅幕後資料。</p>;
+  return (
+    <table className="chart">
+      <thead><tr>
+        <th className="num">名次</th><th>姓名</th><th className="num">總分</th>
+        <th className="num">歌曲數</th><th className="num hide-sm">冠軍週數</th>
+        <th className="hide-sm">最高分歌曲</th>
+      </tr></thead>
+      <tbody>
+        {rows.slice(0, 20).map((r, i) => (
+          <tr key={r.name} className={i === 0 ? "champion top10" : i < 3 ? "top10" : ""}>
+            <td className="num rank">{i + 1}</td>
+            <td className="song-title">{r.name}</td>
+            <td className="num">{formatPoints(r.totalPoints)}</td>
+            <td className="num">{r.songCount}</td>
+            <td className="num hide-sm">{r.champions}</td>
+            <td className="hide-sm">{r.topSong ?? "—"}</td>
           </tr>
         ))}
       </tbody>
@@ -214,6 +239,23 @@ export default async function StatsPage({
                 peakLabel={result.chart ? "該榜最高" : "聯榜最高"}
               />
               <ArtistStatsSection rows={result.artistRows} />
+              <h2>幕後統計（詞／曲／編／監）</h2>
+              <p className="muted">
+                跟官方頒獎禮計法：歌曲只計每週聯榜Top10週數分數，
+                同一崗位多人署名（以「/」分隔）平分該歌分數，總分可有 .5
+                （如官方 2024 作曲人林家謙 4043.5、作詞人陳詠謙 5184.5、
+                編曲人蘇道哲 3557.5、製作人林家謙 3451）。
+                {result.creditsAvailable
+                  ? `呢段期間 ${result.songRows.length} 首計分歌曲入面，${result.creditedSongCount} 首已填幕後資料；未填嘅歌曲唔會計入，排名會隨補齊資料變動。`
+                  : "幕後欄位尚未建立：請先喺 Supabase SQL Editor 執行 supabase/song-credits.sql，再喺管理員頁逐首填詞／曲／編／監。"}
+                {result.chart ? "（現正睇個別榜，幕後分數以該榜計分計；官方大獎以聯榜計。）" : ""}
+              </p>
+              {CREDIT_ROLES.map(({ key, label, awardLabel }) => (
+                <div key={key}>
+                  <h2>{awardLabel}（{label}）</h2>
+                  <CreditTable rows={result.creditRows[key]} />
+                </div>
+              ))}
             </>
           )}
 

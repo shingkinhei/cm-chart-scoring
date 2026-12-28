@@ -576,7 +576,23 @@ export type OwnerStatsRow = {
   championHistory: OwnerChampionEntry[];
 };
 
-type StatsSong = { id: number; title: string; primary_artist_id: number; collaborators: string | null };
+export type CreditRole = "composer" | "lyricist" | "arranger" | "producer";
+export const CREDIT_ROLES: { key: CreditRole; label: string; awardLabel: string }[] = [
+  { key: "composer", label: "作曲", awardLabel: "作曲人" },
+  { key: "lyricist", label: "作詞", awardLabel: "作詞人" },
+  { key: "arranger", label: "編曲", awardLabel: "編曲人" },
+  { key: "producer", label: "監製", awardLabel: "製作人" },
+];
+export type StatsCreditRow = {
+  name: string; totalPoints: number; songCount: number;
+  champions: number; topSong: string | null;
+};
+type StatsSong = {
+  id: number; title: string; primary_artist_id: number;
+  collaborators: string | null;
+  composer?: string | null; lyricist?: string | null;
+  arranger?: string | null; producer?: string | null;
+};
 type StatsArtist = { id: number; name: string; artist_type: string | null };
 type StatsEntry = { week_id: number; chart_id: number; song_id: number; position: number; points: number };
 
@@ -601,8 +617,19 @@ async function loadStatsBase(supabase: SupabaseClient) {
     getYears(),
     fetchAllRows<any>(supabase, (f, t) => supabase.from("charts")
       .select("id, name, owner_name, kind, active, year, form_active_date, to_active_date").range(f, t)),
-    fetchAllRows<StatsSong>(supabase, (f, t) => supabase.from("songs")
-      .select("id, title, primary_artist_id, collaborators").range(f, t)),
+    // Credits columns may not exist until supabase/song-credits.sql is
+    // run; fall back to the base columns so stats keep working.
+    (async () => {
+      const withCredits = await fetchAllRows<StatsSong>(supabase, (f, t) =>
+        supabase.from("songs")
+          .select("id, title, primary_artist_id, collaborators, composer, lyricist, arranger, producer")
+          .range(f, t));
+      if (!withCredits.error) return { ...withCredits, creditsAvailable: true };
+      const baseOnly = await fetchAllRows<StatsSong>(supabase, (f, t) =>
+        supabase.from("songs")
+          .select("id, title, primary_artist_id, collaborators").range(f, t));
+      return { ...baseOnly, creditsAvailable: false };
+    })(),
     fetchAllRows<StatsArtist>(supabase, (f, t) => supabase.from("artists")
       .select("id, name, artist_type").range(f, t)),
     fetchAllRows<any>(supabase, (f, t) => supabase.from("song_artists")
@@ -636,7 +663,7 @@ async function loadStatsBase(supabase: SupabaseClient) {
       if (match) addFeatured(s.id, match.id);
     }
   }
-  return { status: "ok" as const, weeks, years, charts, songs, artists, songById, artistById, featuredBySong };
+  return { status: "ok" as const, weeks, years, charts, songs, artists, songById, artistById, featuredBySong, creditsAvailable: songsRes.creditsAvailable };
 }
 
 function aggregateArtists(
@@ -687,6 +714,54 @@ function aggregateArtists(
   }).filter((r) => r.totalPoints > 0 || r.champions > 0)
     .sort((x, y) => y.totalPoints - x.totalPoints || y.champions - x.champions ||
       (x.peak ?? 999) - (y.peak ?? 999) || x.name.localeCompare(y.name, "zh-Hant"));
+}
+
+/**
+ * 幕後統計： each credited name shares the song's official points
+ * (Top-10 weeks only, as in songRows) split equally among the names
+ * credited for that role — hence totals can end in .5, matching the
+ * shape of the official 2024 幕後大獎 figures. Unverified against
+ * official until credits are entered for the charted songs.
+ */
+function aggregateCredits(
+  songRows: StatsSongRow[],
+  base: Extract<Awaited<ReturnType<typeof loadStatsBase>>, { status: "ok" }>,
+): Record<CreditRole, StatsCreditRow[]> {
+  const out = {} as Record<CreditRole, StatsCreditRow[]>;
+  for (const { key } of CREDIT_ROLES) {
+    const agg = new Map<string, {
+      totalPoints: number; songs: Set<number>; champions: number;
+      topSong: string | null; topPoints: number;
+    }>();
+    for (const row of songRows) {
+      const names = [...new Map(
+        splitCollaborators(base.songById.get(row.songId)?.[key])
+          .map((n) => [normalizeTitle(n), n] as const),
+      ).values()];
+      if (!names.length) continue;
+      const share = row.totalPoints / names.length;
+      for (const name of names) {
+        const a = agg.get(normalizeTitle(name)) ??
+          agg.set(normalizeTitle(name), {
+            totalPoints: 0, songs: new Set(), champions: 0,
+            topSong: null, topPoints: -1,
+          }).get(normalizeTitle(name))!;
+        a.totalPoints += share;
+        a.songs.add(row.songId);
+        a.champions += row.champions;
+        if (share > a.topPoints) { a.topPoints = share; a.topSong = row.title; }
+        // Keep the first-seen display spelling.
+        (a as { display?: string }).display ??= name;
+      }
+    }
+    out[key] = [...agg.values()].map((a) => ({
+      name: (a as { display?: string }).display ?? "—",
+      totalPoints: a.totalPoints, songCount: a.songs.size,
+      champions: a.champions, topSong: a.topSong,
+    })).sort((x, y) => y.totalPoints - x.totalPoints ||
+      y.champions - x.champions || x.name.localeCompare(y.name, "zh-Hant"));
+  }
+  return out;
 }
 
 function toSongRows(
@@ -919,6 +994,11 @@ export async function getPeriodStats(params: {
 
   const songRows = toSongRows(agg, base).filter((r) => r.totalPoints > 0);
   const artistRows = aggregateArtists(songRows, base);
+  const creditRows = aggregateCredits(songRows, base);
+  const creditedSongCount = songRows.filter((r) => {
+    const song = base.songById.get(r.songId);
+    return CREDIT_ROLES.some(({ key }) => song?.[key]?.trim());
+  }).length;
   const trend: WeeklyTrend = {
     weeks: includedWeeks.map((w) => ({ year: w.year, week: w.week })),
     series: songRows.slice(0, 5).map((r) => ({
@@ -930,7 +1010,8 @@ export async function getPeriodStats(params: {
     status: "ok" as const, period, year, quarter, fromWeek, toWeek,
     rangeFrom, rangeTo, periodLabel, years: base.years, weeks: base.weeks,
     weeksInYear, includedWeeks, charts: chartsInYear, chart,
-    songRows, artistRows, ownerRows, selectedOwner,
+    songRows, artistRows, creditRows, creditedSongCount,
+    creditsAvailable: base.creditsAvailable, ownerRows, selectedOwner,
     totalPoints: songRows.reduce((s, r) => s + r.totalPoints, 0),
   };
 }

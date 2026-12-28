@@ -10,7 +10,17 @@ type Song = {
   id: number; title: string; normalized_title: string;
   primary_artist_id: number; collaborators: string | null;
   release_date?: string | null; release_year?: number | null;
+  composer?: string | null; lyricist?: string | null;
+  arranger?: string | null; producer?: string | null;
 };
+
+const CREDIT_FIELDS = [
+  { key: "composer", label: "作曲人（曲）" },
+  { key: "lyricist", label: "作詞人（詞）" },
+  { key: "arranger", label: "編曲人（編）" },
+  { key: "producer", label: "監製／製作人（監）" },
+] as const;
+type CreditKey = (typeof CREDIT_FIELDS)[number]["key"];
 
 const ARTIST_TYPES = [
   { value: "male", label: "男歌手" },
@@ -41,6 +51,9 @@ export default function SongArtistEditor({
   const [primaryName, setPrimaryName] = useState("");
   const [featuredText, setFeaturedText] = useState("");
   const [releaseYear, setReleaseYear] = useState("");
+  const [credits, setCredits] = useState<Record<CreditKey, string>>({
+    composer: "", lyricist: "", arranger: "", producer: "",
+  });
 
   // ---- artist editing ----
   const [artistQuery, setArtistQuery] = useState("");
@@ -59,7 +72,9 @@ export default function SongArtistEditor({
     return songs.filter((s) =>
       normalizeTitle(s.title).includes(needle) ||
       normalizeTitle(artistNameById.get(s.primary_artist_id) ?? "").includes(needle) ||
-      normalizeTitle(s.collaborators ?? "").includes(needle),
+      normalizeTitle(s.collaborators ?? "").includes(needle) ||
+      CREDIT_FIELDS.some(({ key }) =>
+        normalizeTitle(s[key] ?? "").includes(needle)),
     ).slice(0, MAX_RESULTS);
   }, [songs, songQuery, artistNameById]);
 
@@ -80,6 +95,10 @@ export default function SongArtistEditor({
     setReleaseYear(
       s.release_year ? String(s.release_year)
         : s.release_date ? s.release_date.slice(0, 4) : "");
+    setCredits({
+      composer: s.composer ?? "", lyricist: s.lyricist ?? "",
+      arranger: s.arranger ?? "", producer: s.producer ?? "",
+    });
     setError(null); setMessage(null);
   }
 
@@ -139,14 +158,31 @@ export default function SongArtistEditor({
         return;
       }
 
-      const { error: err } = await supabase.from("songs").update({
+      const creditValues = Object.fromEntries(CREDIT_FIELDS.map(({ key }) => {
+        const names = [...new Map(
+          splitCollaborators(credits[key])
+            .map((n) => [normalizeTitle(n), n] as const),
+        ).values()];
+        return [key, names.length ? names.join(" / ") : null];
+      })) as Record<CreditKey, string | null>;
+      const baseUpdate = {
         title: newTitle,
         normalized_title: normalizeTitle(newTitle),
         primary_artist_id: primary.id,
         collaborators: featured.length
           ? featured.map((a) => a.name).join(" / ") : null,
         release_year: year,
-      }).eq("id", song.id);
+      };
+      let creditsSaved = true;
+      let { error: err } = await supabase.from("songs")
+        .update({ ...baseUpdate, ...creditValues }).eq("id", song.id);
+      if (err && /composer|lyricist|arranger|producer|column|schema cache/i.test(err.message)) {
+        // Credits columns not created yet (supabase/song-credits.sql):
+        // save the rest and tell the admin, instead of losing the edit.
+        creditsSaved = false;
+        ({ error: err } = await supabase.from("songs")
+          .update(baseUpdate).eq("id", song.id));
+      }
       if (err) { fail(`儲存歌曲失敗：${err.message}`); return; }
 
       // Sync song_artists: primary row + featured rows (half points are
@@ -178,7 +214,10 @@ export default function SongArtistEditor({
       setMessage(
         `已儲存「${newTitle}」— 主唱 ${primary.name}` +
         (featured.length ? `、合唱 ${featured.map((a) => a.name).join("、")}` : "、冇合唱") +
-        (year ? `、${year} 年推出` : "、推出年份留空") + "。");
+        (year ? `、${year} 年推出` : "、推出年份留空") +
+        (creditsSaved
+          ? "。詞／曲／編／監已儲存。"
+          : "。注意：詞／曲／編／監欄位尚未建立，未能儲存幕後資料，請先喺 Supabase SQL Editor 執行 supabase/song-credits.sql。"));
     } catch (err) {
       fail(err instanceof Error ? err.message : "儲存失敗，請再試。");
     } finally {
@@ -235,9 +274,10 @@ export default function SongArtistEditor({
       <section className="admin-card">
         <h2>修改歌曲資料</h2>
         <p className="muted">
-          搜尋歌名／主唱／合唱揀歌，改歌名、主唱、合唱歌手（用「/」分隔多位，
-          冇就留空；新歌手名會自動建立）同推出年份。儲存會同步歌手對應表，
-          合唱計半分。公開頁：<Link href="/songs">歌曲列表 →</Link>
+          搜尋歌名／主唱／合唱／幕後姓名揀歌，改歌名、主唱、合唱歌手（用「/」分隔多位，
+          冇就留空；新歌手名會自動建立）、推出年份同幕後資料
+          （作曲／作詞／編曲／監製，多人同樣用「/」分隔，幕後統計會平分）。
+          儲存會同步歌手對應表，合唱計半分。公開頁：<Link href="/songs">歌曲列表 →</Link>
         </p>
         {error && <p className="admin-error">{error}</p>}
         {message && <p className="admin-success">{message}</p>}
@@ -297,6 +337,14 @@ export default function SongArtistEditor({
                 onChange={(e) => setReleaseYear(e.target.value)}
               />
             </label>
+            {CREDIT_FIELDS.map(({ key, label }) => (
+              <label key={key}>{label}（/ 分隔，可留空）
+                <input
+                  value={credits[key]} placeholder="例如 林家謙 / 陳詠謙"
+                  onChange={(e) => setCredits((c) => ({ ...c, [key]: e.target.value }))}
+                />
+              </label>
+            ))}
             <button type="button" disabled={busy} onClick={() => void saveSong()}>
               {busy ? "儲存中…" : "儲存歌曲"}
             </button>

@@ -19,7 +19,7 @@ type Chart = {
 };
 type YearRow = { year: number; starts_on: string | null; ends_on: string | null; label: string | null };
 type Artist = { id: number; name: string; artist_type?: string | null };
-type Song = { id: number; title: string; normalized_title: string; primary_artist_id: number; collaborators: string | null; release_date?: string | null; release_year?: number | null };
+type Song = { id: number; title: string; normalized_title: string; primary_artist_id: number; collaborators: string | null; release_date?: string | null; release_year?: number | null; composer?: string | null; lyricist?: string | null; arranger?: string | null; producer?: string | null };
 type WeekChart = { chart_id: number; submitted: boolean };
 type EntryRow = { title: string; artist: string; collaborators: string; year: number | "all" | null };
 
@@ -121,7 +121,11 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
       supabase.from("charts").select("id, name, kind, active, year, form_active_date, to_active_date")
         .order("year", { ascending: false }).order("name"),
       supabase.from("artists").select("id, name, artist_type").order("name").range(0, 9999),
-      supabase.from("songs").select("id, title, normalized_title, primary_artist_id, collaborators, release_date, release_year").order("title").range(0, 9999),
+      // Credits columns may not exist until supabase/song-credits.sql runs.
+      supabase.from("songs").select("id, title, normalized_title, primary_artist_id, collaborators, release_date, release_year, composer, lyricist, arranger, producer").order("title").range(0, 9999)
+        .then(async (res) => res.error
+          ? supabase.from("songs").select("id, title, normalized_title, primary_artist_id, collaborators, release_date, release_year").order("title").range(0, 9999)
+          : res),
       supabase.from("years").select("year, starts_on, ends_on, label").order("year", { ascending: false }),
       supabase.from("chart_entries").select("song_id, week_id").range(0, 99999),
     ]);
