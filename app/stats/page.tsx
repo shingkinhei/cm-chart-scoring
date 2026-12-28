@@ -1,7 +1,7 @@
 import Link from "next/link";
 import {
   getPeriodStats, ARTIST_TYPE_LABEL,
-  type StatsArtistRow, type StatsSongRow,
+  type StatsArtistRow, type StatsSongRow, type OwnerStatsRow,
 } from "@/lib/supabase";
 import StatsControls from "./StatsControls";
 import { BarChart, PointsTrendChart } from "@/app/components/Charts";
@@ -72,12 +72,105 @@ function ArtistStatsTable({ rows }: { rows: StatsArtistRow[] }) {
   );
 }
 
+
+const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
+
+function OwnerTable({ rows }: { rows: OwnerStatsRow[] }) {
+  return (
+    <table className="chart">
+      <thead><tr>
+        <th>榜主</th><th className="num hide-sm">榜數</th>
+        <th className="num">已交／欠交</th><th className="num">交榜率</th>
+        <th className="num hide-sm">名次總數</th>
+        <th className="num hide-sm">歌曲／歌手</th>
+        <th className="num">冠軍歌／歌手</th>
+        <th className="num">冠軍入聯榜頭十</th>
+        <th className="num hide-sm">冠軍即聯榜冠軍</th>
+        <th className="hide-sm">口味：最愛歌手</th>
+      </tr></thead>
+      <tbody>
+        {rows.map((o) => (
+          <tr key={o.owner}>
+            <td className="song-title">{o.owner}
+              <span className="muted">（{o.charts.map((c) => c.name).join("、")}）</span>
+            </td>
+            <td className="num hide-sm">{o.chartCount}</td>
+            <td className="num">{o.submittedWeeks}／{o.missingWeeks}</td>
+            <td className="num">{pct(o.submissionRate)}</td>
+            <td className="num hide-sm">{o.entries}</td>
+            <td className="num hide-sm">{o.distinctSongs}／{o.distinctArtists}</td>
+            <td className="num">{o.championSongs}／{o.championArtists}</td>
+            <td className="num">{pct(o.jointTop10Rate)}
+              <span className="muted">（{o.jointTop10Count}／{o.championWeeks}）</span></td>
+            <td className="num hide-sm">{pct(o.jointChampionRate)}
+              <span className="muted">（{o.jointChampionCount}／{o.championWeeks}）</span></td>
+            <td className="hide-sm">{o.topArtists.slice(0, 3).map((a) => a.name).join("、") || "—"}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function OwnerDetail({ o }: { o: OwnerStatsRow }) {
+  return (
+    <>
+      <h2>榜主詳情：{o.owner}</h2>
+      <p className="muted">
+        擁有 {o.chartCount} 個榜（{o.charts.map((c) => (
+          <span key={c.id}><Link href={`/charts/${c.id}`}>{c.name}</Link>{" "}</span>
+        ))}），期間已交 {o.submittedWeeks} 週、欠交 {o.missingWeeks} 週，
+        交榜率 {pct(o.submissionRate)}，共 {o.entries} 個名次、
+        {o.distinctSongs} 首歌、{o.distinctArtists} 位歌手；
+        冠軍歌 {o.championSongs} 首、冠軍歌手 {o.championArtists} 位
+        （冠軍週 {o.championWeeks} 次）。
+        佢嘅冠軍歌入聯榜頭十率 {pct(o.jointTop10Rate)}
+        （{o.jointTop10Count}／{o.championWeeks}），
+        同時係聯榜冠軍率 {pct(o.jointChampionRate)}
+        （{o.jointChampionCount}／{o.championWeeks}）。
+      </p>
+      <BarChart title={`${o.owner} 口味：頭 5 位歌手（榜內分數）`}
+        items={o.topArtists.map((a) => ({
+          label: a.name, value: a.points, href: `/artists/${a.id}`,
+        }))} />
+      <BarChart title={`${o.owner} 口味：頭 5 首歌曲（榜內分數）`}
+        items={o.topSongs.map((a) => ({
+          label: a.name, sub: a.sub, value: a.points, href: `/songs/${a.id}`,
+        }))} />
+      {o.championHistory.length > 0 && (
+        <>
+          <h2>{o.owner} 歷週冠軍同聯榜名次</h2>
+          <table className="chart">
+            <thead><tr>
+              <th>週數</th><th>榜單</th><th>冠軍歌</th><th>主唱</th>
+              <th className="num">聯榜名次</th>
+            </tr></thead>
+            <tbody>
+              {o.championHistory.map((c, i) => (
+                <tr key={`${c.year}-${c.week}-${c.chartId}-${i}`}
+                  className={c.jointRank === 1 ? "champion top10"
+                    : c.jointRank !== null && c.jointRank <= 10 ? "top10" : ""}>
+                  <td>{c.year} 年第 {c.week} 週</td>
+                  <td><Link href={`/charts/${c.chartId}`}>{c.chartName}</Link></td>
+                  <td className="song-title"><Link href={`/songs/${c.songId}`}>{c.title}</Link></td>
+                  <td>{c.artist}</td>
+                  <td className="num">{c.jointRank !== null ? `#${c.jointRank}` : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </>
+  );
+}
+
 export default async function StatsPage({
   searchParams,
 }: {
   searchParams: Promise<{
     period?: string; year?: string; quarter?: string;
-    from?: string; to?: string; chart?: string;
+    from?: string; to?: string; chart?: string; owner?: string;
   }>;
 }) {
   const sp = await searchParams;
@@ -85,7 +178,7 @@ export default async function StatsPage({
     ? Number(v) : undefined);
   const result = await getPeriodStats({
     period: sp.period, year: num(sp.year), quarter: num(sp.quarter),
-    fromWeek: num(sp.from), toWeek: num(sp.to), chartId: num(sp.chart),
+    fromWeek: num(sp.from), toWeek: num(sp.to), chartId: num(sp.chart), owner: sp.owner,
   });
 
   return (
@@ -109,6 +202,8 @@ export default async function StatsPage({
             fromWeek={result.fromWeek} toWeek={result.toWeek}
             chartId={result.chart?.id} years={result.years}
             weeks={result.weeks} charts={result.charts}
+            owners={result.ownerRows.map((o) => o.owner)}
+            owner={result.selectedOwner?.owner}
           />
           <h2>
             {result.periodLabel}
@@ -150,6 +245,40 @@ export default async function StatsPage({
               <h2>歌手統計{result.artistRows.length > ARTIST_LIMIT
                 ? `（頭 ${ARTIST_LIMIT} 位）` : `（${result.artistRows.length} 位）`}</h2>
               <ArtistStatsTable rows={result.artistRows.slice(0, ARTIST_LIMIT)} />
+            </>
+          )}
+
+          <h2>榜主分析</h2>
+          <p className="muted">
+            按榜主（未填榜主以榜名計）統計呢段期間交榜情況、口味同同聯榜嘅一致度：
+            「冠軍入聯榜頭十」即佢榜冠軍歌嗰週喺聯榜排頭十嘅比率。
+            上面揀個別榜主可睇詳情。
+          </p>
+          {result.ownerRows.length === 0 ? (
+            <div className="notice"><p>呢年暫時未有榜主資料。</p></div>
+          ) : result.selectedOwner ? (
+            <OwnerDetail o={result.selectedOwner} />
+          ) : (
+            <>
+              <BarChart title="榜主交榜率（%）" unit="%"
+                items={[...result.ownerRows]
+                  .filter((o) => o.submissionRate !== null)
+                  .sort((a, b) => (b.submissionRate ?? 0) - (a.submissionRate ?? 0))
+                  .slice(0, 15)
+                  .map((o) => ({
+                    label: o.owner, sub: `已交 ${o.submittedWeeks}／${o.expectedWeeks} 週`,
+                    value: Math.round((o.submissionRate ?? 0) * 100),
+                  }))} />
+              <BarChart title="榜主冠軍入聯榜頭十率（%）" unit="%"
+                items={[...result.ownerRows]
+                  .filter((o) => o.jointTop10Rate !== null)
+                  .sort((a, b) => (b.jointTop10Rate ?? 0) - (a.jointTop10Rate ?? 0))
+                  .slice(0, 15)
+                  .map((o) => ({
+                    label: o.owner, sub: `${o.jointTop10Count}／${o.championWeeks} 次冠軍`,
+                    value: Math.round((o.jointTop10Rate ?? 0) * 100),
+                  }))} />
+              <OwnerTable rows={result.ownerRows} />
             </>
           )}
         </>

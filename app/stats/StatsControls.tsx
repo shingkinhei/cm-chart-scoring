@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import type { ChartRow, StatsPeriod, WeekRow } from "@/lib/supabase";
 
 export default function StatsControls({
-  period, year, quarter, fromWeek, toWeek, chartId, years, weeks, charts,
+  period, year, quarter, fromWeek, toWeek, chartId, years, weeks, charts, owners, owner,
 }: {
   period: StatsPeriod;
   year?: number;
@@ -15,6 +15,8 @@ export default function StatsControls({
   years: number[];
   weeks: WeekRow[];
   charts: ChartRow[];
+  owners: string[];
+  owner?: string;
 }) {
   const router = useRouter();
   const weeksInYear = weeks.filter((w) => w.year === year)
@@ -23,7 +25,7 @@ export default function StatsControls({
 
   function go(next: Partial<{
     period: StatsPeriod; year: number; quarter: number;
-    from: number; to: number; chart: string;
+    from: number; to: number; chart: string; owner: string;
   }>) {
     const params = new URLSearchParams();
     params.set("period", next.period ?? period);
@@ -36,6 +38,8 @@ export default function StatsControls({
       params.set("to", String(next.to ?? toWeek));
       const chart = next.chart ?? (chartId !== undefined ? String(chartId) : "");
       if (chart) params.set("chart", chart);
+      const own = next.owner ?? owner ?? "";
+      if (own) params.set("owner", own);
     }
     router.push(`/stats?${params.toString()}`);
   }
@@ -99,6 +103,13 @@ export default function StatsControls({
           {chartsInYear.map((c) => (
             <option key={c.id} value={c.id}>{c.name}（{c.year}）</option>
           ))}
+        </select>
+      </label>
+      <label>榜主
+        <select value={owner ?? ""}
+          onChange={(e) => go({ owner: e.target.value })}>
+          <option value="">全部榜主</option>
+          {owners.map((o) => <option key={o} value={o}>{o}</option>)}
         </select>
       </label>
     </div>

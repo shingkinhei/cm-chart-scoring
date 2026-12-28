@@ -527,6 +527,28 @@ export type StatsArtistRow = {
   peak: number | null;
 };
 
+
+export type OwnerTopItem = {
+  id: number; name: string; sub?: string; points: number; champions: number;
+};
+export type OwnerChampionEntry = {
+  year: number; week: number; chartId: number; chartName: string;
+  songId: number; title: string; artist: string; jointRank: number | null;
+};
+export type OwnerStatsRow = {
+  owner: string;
+  charts: { id: number; name: string; kind: string }[];
+  chartCount: number;
+  submittedWeeks: number; missingWeeks: number; expectedWeeks: number;
+  submissionRate: number | null;
+  entries: number; distinctSongs: number; distinctArtists: number;
+  championSongs: number; championArtists: number; championWeeks: number;
+  topArtists: OwnerTopItem[]; topSongs: OwnerTopItem[];
+  jointTop10Rate: number | null; jointChampionRate: number | null;
+  jointTop10Count: number; jointChampionCount: number;
+  championHistory: OwnerChampionEntry[];
+};
+
 type StatsSong = { id: number; title: string; primary_artist_id: number; collaborators: string | null };
 type StatsArtist = { id: number; name: string; artist_type: string | null };
 type StatsEntry = { week_id: number; chart_id: number; song_id: number; position: number; points: number };
@@ -658,7 +680,7 @@ function toSongRows(
 
 export async function getPeriodStats(params: {
   period?: string; year?: number; quarter?: number;
-  fromWeek?: number; toWeek?: number; chartId?: number;
+  fromWeek?: number; toWeek?: number; chartId?: number; owner?: string;
 }) {
   const supabase = getSupabase();
   if (!supabase) return { status: "not-configured" as const };
@@ -709,14 +731,25 @@ export async function getPeriodStats(params: {
     arr[i] += points;
   };
 
+  // Shared raw data: period song/artist stats + 榜主分析 both need these.
+  const [entriesRes, rankingRes, weekChartsRes] = await Promise.all([
+    fetchAllRows<StatsEntry>(supabase, (f, t) =>
+      supabase.from("chart_entries").select("week_id, chart_id, song_id, position, points").range(f, t)),
+    fetchAllRows<any>(supabase, (f, t) =>
+      supabase.from("weekly_ranking")
+        .select("week_id, song_id, total_points, chart_count, champions, rank").range(f, t)),
+    fetchAllRows<any>(supabase, (f, t) =>
+      supabase.from("week_charts").select("week_id, chart_id, submitted").range(f, t)),
+  ]);
+  const sharedError = entriesRes.error ?? rankingRes.error ?? weekChartsRes.error;
+  if (sharedError) return { status: "error" as const, message: sharedError };
+  const periodEntries = entriesRes.rows.filter((e) => includedWeekIds.has(e.week_id));
+  const periodRanking = (rankingRes.rows as any[]).filter((r) => includedWeekIds.has(r.week_id));
+
   if (chart) {
     // Individual chart: aggregate that chart's own entries/points.
-    const entriesRes = await fetchAllRows<StatsEntry>(supabase, (f, t) =>
-      supabase.from("chart_entries").select("week_id, chart_id, song_id, position, points")
-        .eq("chart_id", chart.id).range(f, t));
-    if (entriesRes.error) return { status: "error" as const, message: entriesRes.error };
-    for (const e of entriesRes.rows) {
-      if (!includedWeekIds.has(e.week_id)) continue;
+    for (const e of periodEntries) {
+      if (e.chart_id !== chart.id) continue;
       const a = getAgg(e.song_id);
       a.points += e.points;
       addWeekPoints(e.song_id, e.week_id, e.points);
@@ -726,27 +759,124 @@ export async function getPeriodStats(params: {
     }
   } else {
     // All charts: aggregate the joint weekly_ranking over the period.
-    const rankingRes = await fetchAllRows<any>(supabase, (f, t) =>
-      supabase.from("weekly_ranking")
-        .select("week_id, song_id, total_points, chart_count, champions, rank").range(f, t));
-    if (rankingRes.error) return { status: "error" as const, message: rankingRes.error };
-    // Chart coverage per song needs entries; count distinct charts in period.
-    const entriesRes = await fetchAllRows<StatsEntry>(supabase, (f, t) =>
-      supabase.from("chart_entries").select("week_id, chart_id, song_id, position, points").range(f, t));
-    if (entriesRes.error) return { status: "error" as const, message: entriesRes.error };
-    for (const r of rankingRes.rows as any[]) {
-      if (!includedWeekIds.has(r.week_id)) continue;
+    for (const r of periodRanking) {
       const a = getAgg(r.song_id);
       a.points += r.total_points; a.champions += r.champions;
       addWeekPoints(r.song_id, r.week_id, r.total_points);
       a.weekIds.add(r.week_id);
       a.peak = a.peak === null ? r.rank : Math.min(a.peak, r.rank);
     }
-    for (const e of entriesRes.rows) {
-      if (!includedWeekIds.has(e.week_id) || e.points <= 0) continue;
+    for (const e of periodEntries) {
+      if (e.points <= 0) continue;
       getAgg(e.song_id).chartIds.add(e.chart_id);
     }
   }
+
+  // ---- 榜主分析: group the year's charts by owner over the same period ----
+  const jointRankByWeekSong = new Map<string, number>();
+  for (const r of periodRanking) jointRankByWeekSong.set(`${r.week_id}:${r.song_id}`, r.rank);
+  const weekById = new Map(includedWeeks.map((w) => [w.id, w]));
+  const chartById = new Map(chartsInYear.map((c) => [c.id, c]));
+  const ownerOf = (c: ChartRow) => (c.owner_name?.trim() ? c.owner_name.trim() : c.name);
+  type OwnerAgg = {
+    owner: string; charts: ChartRow[];
+    submittedKeys: Set<string>; missingKeys: Set<string>;
+    entries: number; songs: Set<number>; artists: Set<number>;
+    championSongIds: Set<number>; championArtistIds: Set<number>;
+    championHistory: OwnerChampionEntry[];
+    artistPoints: Map<number, { points: number; champions: number }>;
+    songPoints: Map<number, { points: number; champions: number }>;
+  };
+  const ownerAgg = new Map<string, OwnerAgg>();
+  const getOwner = (owner: string) => ownerAgg.get(owner) ?? ownerAgg.set(owner, {
+    owner, charts: [], submittedKeys: new Set(), missingKeys: new Set(),
+    entries: 0, songs: new Set(), artists: new Set(),
+    championSongIds: new Set(), championArtistIds: new Set(),
+    championHistory: [], artistPoints: new Map(), songPoints: new Map(),
+  }).get(owner)!;
+  for (const c of chartsInYear) getOwner(ownerOf(c)).charts.push(c);
+  const ownerByChartId = new Map(chartsInYear.map((c) => [c.id, ownerOf(c)]));
+  for (const wc of weekChartsRes.rows as { week_id: number; chart_id: number; submitted: boolean }[]) {
+    if (!includedWeekIds.has(wc.week_id)) continue;
+    const owner = ownerByChartId.get(wc.chart_id);
+    if (!owner) continue;
+    const o = getOwner(owner);
+    (wc.submitted ? o.submittedKeys : o.missingKeys)
+      .add(`${wc.week_id}:${wc.chart_id}`);
+  }
+  for (const e of periodEntries) {
+    const owner = ownerByChartId.get(e.chart_id);
+    if (!owner) continue;
+    const o = getOwner(owner);
+    // Entries prove submission even if week_charts was never marked.
+    o.submittedKeys.add(`${e.week_id}:${e.chart_id}`);
+    o.missingKeys.delete(`${e.week_id}:${e.chart_id}`);
+    o.entries += 1;
+    o.songs.add(e.song_id);
+    const song = base.songById.get(e.song_id);
+    if (song) o.artists.add(song.primary_artist_id);
+    const sp = o.songPoints.get(e.song_id) ??
+      o.songPoints.set(e.song_id, { points: 0, champions: 0 }).get(e.song_id)!;
+    sp.points += e.points;
+    if (song) {
+      const ap = o.artistPoints.get(song.primary_artist_id) ??
+        o.artistPoints.set(song.primary_artist_id, { points: 0, champions: 0 }).get(song.primary_artist_id)!;
+      ap.points += e.points;
+      if (e.position === 1) ap.champions += 1;
+    }
+    if (e.position === 1) {
+      sp.champions += 1;
+      o.championSongIds.add(e.song_id);
+      if (song) o.championArtistIds.add(song.primary_artist_id);
+      const w = weekById.get(e.week_id);
+      o.championHistory.push({
+        year: w?.year ?? year, week: w?.week ?? 0,
+        chartId: e.chart_id, chartName: chartById.get(e.chart_id)?.name ?? `#${e.chart_id}`,
+        songId: e.song_id, title: song?.title ?? `#${e.song_id}`,
+        artist: song ? (base.artistById.get(song.primary_artist_id)?.name ?? "—") : "—",
+        jointRank: jointRankByWeekSong.get(`${e.week_id}:${e.song_id}`) ?? null,
+      });
+    }
+  }
+  const ownerRows: OwnerStatsRow[] = [...ownerAgg.values()].map((o) => {
+    const submittedWeeks = o.submittedKeys.size;
+    const missingWeeks = o.missingKeys.size;
+    const expectedWeeks = submittedWeeks + missingWeeks;
+    const champs = o.championHistory
+      .sort((x, y) => y.year - x.year || y.week - x.week);
+    const jointTop10Count = champs.filter((c) => c.jointRank !== null && c.jointRank <= 10).length;
+    const jointChampionCount = champs.filter((c) => c.jointRank === 1).length;
+    return {
+      owner: o.owner,
+      charts: o.charts.map((c) => ({ id: c.id, name: c.name, kind: c.kind })),
+      chartCount: o.charts.length,
+      submittedWeeks, missingWeeks, expectedWeeks,
+      submissionRate: expectedWeeks > 0 ? submittedWeeks / expectedWeeks : null,
+      entries: o.entries, distinctSongs: o.songs.size, distinctArtists: o.artists.size,
+      championSongs: o.championSongIds.size, championArtists: o.championArtistIds.size,
+      championWeeks: champs.length,
+      topArtists: [...o.artistPoints.entries()].map(([id, v]) => ({
+        id, name: base.artistById.get(id)?.name ?? `#${id}`,
+        points: v.points, champions: v.champions,
+      })).sort((x, y) => y.points - x.points || y.champions - x.champions).slice(0, 5),
+      topSongs: [...o.songPoints.entries()].map(([id, v]) => {
+        const song = base.songById.get(id);
+        return {
+          id, name: song?.title ?? `#${id}`,
+          sub: song ? (base.artistById.get(song.primary_artist_id)?.name ?? undefined) : undefined,
+          points: v.points, champions: v.champions,
+        };
+      }).sort((x, y) => y.points - x.points || y.champions - x.champions).slice(0, 5),
+      jointTop10Rate: champs.length > 0 ? jointTop10Count / champs.length : null,
+      jointChampionRate: champs.length > 0 ? jointChampionCount / champs.length : null,
+      jointTop10Count, jointChampionCount,
+      championHistory: champs,
+    };
+  }).sort((x, y) => y.submittedWeeks - x.submittedWeeks ||
+    (y.submissionRate ?? -1) - (x.submissionRate ?? -1) ||
+    x.owner.localeCompare(y.owner, "zh-Hant"));
+  const selectedOwner = params.owner
+    ? ownerRows.find((o) => o.owner === params.owner) ?? null : null;
 
   const songRows = toSongRows(agg, base).filter((r) => r.totalPoints > 0);
   const artistRows = aggregateArtists(songRows, base);
@@ -761,7 +891,7 @@ export async function getPeriodStats(params: {
     status: "ok" as const, period, year, quarter, fromWeek, toWeek,
     rangeFrom, rangeTo, periodLabel, years: base.years, weeks: base.weeks,
     weeksInYear, includedWeeks, charts: chartsInYear, chart,
-    songRows, artistRows,
+    songRows, artistRows, ownerRows, selectedOwner,
     totalPoints: songRows.reduce((s, r) => s + r.totalPoints, 0),
   };
 }
