@@ -471,7 +471,7 @@ export type ArtistMappedSong = {
 };
 
 export type ArtistSummary = {
-  id: number; name: string; artistType: ArtistType;
+  id: number; name: string; artistType: ArtistType; debutYear: number | null;
   leadCount: number; featuredCount: number; songCount: number;
   totalPoints: number; leadPoints: number; featuredPoints: number;
   bestRank: number | null;
@@ -484,7 +484,7 @@ async function loadArtistMappingData() {
   // truncated read would silently understate artist totals.
   const [artistsRes, songsRes, linksRes, rankingRes] = await Promise.all([
     fetchAllRows<any>(supabase, (f, t) => supabase.from("artists")
-      .select("id, name, artist_type").order("name").order("id").range(f, t)),
+      .select("id, name, artist_type, debut_year").order("name").order("id").range(f, t)),
     fetchAllRows<any>(supabase, (f, t) => supabase.from("songs")
       .select("id, title, primary_artist_id, collaborators, release_date, language")
       .order("title").order("id").range(f, t)),
@@ -497,7 +497,7 @@ async function loadArtistMappingData() {
   const err = artistsRes.error ?? songsRes.error ?? linksRes.error ?? rankingRes.error;
   if (err) return { status: "error" as const, message: err };
 
-  const artists = artistsRes.rows as { id: number; name: string; artist_type: string | null }[];
+  const artists = artistsRes.rows as { id: number; name: string; artist_type: string | null; debut_year: number | null }[];
   const songs = songsRes.rows as {
     id: number; title: string; primary_artist_id: number;
     collaborators: string | null; release_date: string | null; language: string | null;
@@ -571,6 +571,7 @@ export async function getArtists() {
       id: a.id, name: a.name,
       artistType: (["male", "female", "group", "mixed"].includes(a.artist_type ?? "")
         ? a.artist_type : "unknown") as ArtistType,
+      debutYear: a.debut_year ?? null,
       leadCount: mapped.filter((s) => s.role === "lead").length,
       featuredCount: mapped.filter((s) => s.role === "featured").length,
       songCount: mapped.length,
@@ -597,6 +598,7 @@ export async function getArtistDetail(id: number) {
       id: artist.id, name: artist.name,
       artistType: (["male", "female", "group", "mixed"].includes(artist.artist_type ?? "")
         ? artist.artist_type : "unknown") as ArtistType,
+      debutYear: artist.debut_year ?? null,
     },
     songs: data.mappedByArtist.get(id) ?? [],
   };
@@ -623,7 +625,7 @@ export type WeeklyTrend = {
 };
 
 export type StatsArtistRow = {
-  artistId: number; name: string; artistType: ArtistType;
+  artistId: number; name: string; artistType: ArtistType; debutYear: number | null;
   totalPoints: number; leadPoints: number; featuredPoints: number;
   champions: number; leadChampions: number; featuredChampions: number;
   songCount: number; leadSongCount: number; featuredSongCount: number;
@@ -669,7 +671,7 @@ type StatsSong = {
   composer?: string | null; lyricist?: string | null;
   arranger?: string | null; producer?: string | null;
 };
-type StatsArtist = { id: number; name: string; artist_type: string | null };
+type StatsArtist = { id: number; name: string; artist_type: string | null; debut_year?: number | null };
 type StatsEntry = { week_id: number; chart_id: number; song_id: number; position: number; points: number };
 
 async function fetchAllRows<T>(
@@ -707,7 +709,7 @@ async function loadStatsBase(supabase: SupabaseClient) {
       return { ...baseOnly, creditsAvailable: false };
     })(),
     fetchAllRows<StatsArtist>(supabase, (f, t) => supabase.from("artists")
-      .select("id, name, artist_type").range(f, t)),
+      .select("id, name, artist_type, debut_year").range(f, t)),
     fetchAllRows<any>(supabase, (f, t) => supabase.from("song_artists")
       .select("song_id, artist_id, role").range(f, t)),
   ]);
@@ -746,7 +748,7 @@ function aggregateArtists(
   songRows: StatsSongRow[],
   base: Extract<Awaited<ReturnType<typeof loadStatsBase>>, { status: "ok" }>,
 ): StatsArtistRow[] {
-  type Agg = Omit<StatsArtistRow, "artistId" | "name" | "artistType"> & {
+  type Agg = Omit<StatsArtistRow, "artistId" | "name" | "artistType" | "debutYear"> & {
     leadSongs: Set<number>; featuredSongs: Set<number>;
   };
   const agg = new Map<number, Agg>();
@@ -779,6 +781,7 @@ function aggregateArtists(
       artistId, name: artist?.name ?? `#${artistId}`,
       artistType: (["male", "female", "group", "mixed"].includes(artist?.artist_type ?? "")
         ? artist!.artist_type : "unknown") as ArtistType,
+      debutYear: artist?.debut_year ?? null,
       totalPoints: a.leadPoints + a.featuredPoints,
       leadPoints: a.leadPoints, featuredPoints: a.featuredPoints,
       champions: a.leadChampions + a.featuredChampions,

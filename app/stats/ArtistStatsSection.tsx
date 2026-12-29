@@ -110,6 +110,7 @@ export default function ArtistStatsSection({ rows, embedded = false }: {
           <table className="chart">
             <thead><tr>
               <th className="num">名次</th><th>歌手</th><th className="hide-sm">分類</th>
+              <th className="num hide-sm">出道年份</th>
               <th className="num">總分</th><th className="num hide-sm">主唱分</th>
               <th className="num hide-sm">合唱分</th><th className="num">冠軍</th>
               <th className="num hide-sm">歌曲數</th><th className="num hide-sm">最高名次</th>
@@ -122,6 +123,7 @@ export default function ArtistStatsSection({ rows, embedded = false }: {
                   <td className="song-title">
                     <Link href={`/artists/${row.artistId}`}>{row.name}</Link></td>
                   <td className="hide-sm">{ARTIST_TYPE_LABEL[row.artistType]}</td>
+                  <td className="num hide-sm muted">{row.debutYear ?? "—"}</td>
                   <td className="num">{formatPoints(row.totalPoints)}</td>
                   <td className="num hide-sm">{formatPoints(row.leadPoints)}</td>
                   <td className="num hide-sm">{formatPoints(row.featuredPoints)}</td>

@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { normalizeTitle, splitCollaborators } from "@/lib/supabase";
 
-type Artist = { id: number; name: string; artist_type?: string | null };
+type Artist = { id: number; name: string; artist_type?: string | null; debut_year?: number | null };
 type Song = {
   id: number; title: string; normalized_title: string;
   primary_artist_id: number; collaborators: string | null;
@@ -59,10 +59,11 @@ export default function SongArtistEditor({
 
   // ---- artist editing ----
   const [artistQuery, setArtistQuery] = useState("");
-  const [artistFilter, setArtistFilter] = useState<"search" | "unknown">("search");
+  const [artistFilter, setArtistFilter] = useState<"search" | "unknown" | "missing-debut">("search");
   const [artistId, setArtistId] = useState<number | null>(null);
   const [artistName, setArtistName] = useState("");
   const [artistType, setArtistType] = useState<string>("unknown");
+  const [artistDebutYear, setArtistDebutYear] = useState<string>("");
 
   const artistNameById = useMemo(
     () => new Map(artists.map((a) => [a.id, a.name])), [artists]);
@@ -79,6 +80,10 @@ export default function SongArtistEditor({
   );
   const unknownArtistsCount = useMemo(
     () => artists.filter((a) => !a.artist_type || a.artist_type === "unknown").length,
+    [artists],
+  );
+  const missingDebutCount = useMemo(
+    () => artists.filter((a) => !a.debut_year).length,
     [artists],
   );
 
@@ -109,6 +114,8 @@ export default function SongArtistEditor({
     let pool = artists;
     if (artistFilter === "unknown") {
       pool = artists.filter((a) => !a.artist_type || a.artist_type === "unknown");
+    } else if (artistFilter === "missing-debut") {
+      pool = artists.filter((a) => !a.debut_year);
     } else if (!needle) {
       return [];
     }
@@ -139,6 +146,7 @@ export default function SongArtistEditor({
     setArtistId(a.id);
     setArtistName(a.name);
     setArtistType(a.artist_type ?? "unknown");
+    setArtistDebutYear(a.debut_year ? String(a.debut_year) : "");
     setError(null); setMessage(null);
   }
 
@@ -258,6 +266,14 @@ export default function SongArtistEditor({
     if (!artist) { fail("請先搜尋同揀一位歌手。"); return; }
     const newName = artistName.trim();
     if (!newName) { fail("歌手名唔可以空白。"); return; }
+    let debutYearNum: number | null = null;
+    if (artistDebutYear.trim()) {
+      debutYearNum = Number(artistDebutYear.trim());
+      if (!Number.isInteger(debutYearNum) || debutYearNum < 1900 || debutYearNum > 2100) {
+        fail("出道年份要係 1900–2100 之間嘅整數，或者留空。");
+        return;
+      }
+    }
     const clash = artists.find((a) =>
       a.id !== artist.id && normalizeTitle(a.name) === normalizeTitle(newName));
     if (clash) {
@@ -267,7 +283,7 @@ export default function SongArtistEditor({
     setBusy(true); setError(null); setMessage(null);
     try {
       const { error: err } = await supabase.from("artists")
-        .update({ name: newName, artist_type: artistType })
+        .update({ name: newName, artist_type: artistType, debut_year: debutYearNum })
         .eq("id", artist.id);
       if (err) { fail(`儲存歌手失敗：${err.message}`); return; }
 
@@ -288,7 +304,9 @@ export default function SongArtistEditor({
       }
       await onChanged();
       const typeLabel = ARTIST_TYPES.find((t) => t.value === artistType)?.label;
-      setMessage(`已儲存歌手「${newName}」（${typeLabel}）。`);
+      setMessage(
+        `已儲存歌手「${newName}」（${typeLabel}${debutYearNum ? `・${debutYearNum} 年出道` : ""}）。`,
+      );
     } catch (err) {
       fail(err instanceof Error ? err.message : "儲存失敗，請再試。");
     } finally {
@@ -437,9 +455,9 @@ export default function SongArtistEditor({
         <section className="admin-card" id="admin-artists">
           <div className="panel-head" style={{ marginBottom: 10 }}>
             <div>
-              <h2 style={{ margin: 0 }}>歌手資料編輯（改名／分類）</h2>
+              <h2 style={{ margin: 0 }}>歌手資料編輯（改名／分類／出道年份）</h2>
               <p className="panel-sub">
-                改名會同步歌曲合唱文字入面嘅舊名。
+                改名會同步歌曲合唱文字入面嘅舊名，亦可填寫出道年份方便新人統計。
                 <Link href="/artists" style={{ marginLeft: 8 }}>歌手列表 →</Link>
               </p>
             </div>
@@ -462,6 +480,13 @@ export default function SongArtistEditor({
             >
               只睇未分類歌手（{unknownArtistsCount}）
             </button>
+            <button
+              type="button"
+              className={`option-pill${artistFilter === "missing-debut" ? " active" : ""}`}
+              onClick={() => setArtistFilter("missing-debut")}
+            >
+              缺出道年份（{missingDebutCount}）
+            </button>
           </div>
 
           <div className="admin-row">
@@ -475,7 +500,7 @@ export default function SongArtistEditor({
             <span className="muted">
               {artistFilter !== "search" || artistQuery.trim()
                 ? `顯示 ${artistResults.length} 位${artistResults.length === MAX_RESULTS ? "（頭 30 位）" : ""}`
-                : "請輸入關鍵字或撳「只睇未分類歌手」"}
+                : "請輸入關鍵字或按上方篩選缺漏歌手"}
             </span>
           </div>
 
@@ -489,6 +514,9 @@ export default function SongArtistEditor({
                     <span className="tag">
                       {ARTIST_TYPES.find((t) => t.value === (a.artist_type ?? "unknown"))?.label ?? "未分類"}
                     </span>
+                    {a.debut_year && (
+                      <span className="tag" style={{ marginLeft: 4 }}>{a.debut_year} 出道</span>
+                    )}
                   </span>
                   <button
                     type="button"
@@ -519,6 +547,17 @@ export default function SongArtistEditor({
                       <option key={t.value} value={t.value}>{t.label}</option>
                     ))}
                   </select>
+                </label>
+                <label>出道年份
+                  <input
+                    type="number"
+                    min={1900}
+                    max={2100}
+                    value={artistDebutYear}
+                    placeholder="例如 2024"
+                    style={{ width: 118 }}
+                    onChange={(e) => setArtistDebutYear(e.target.value)}
+                  />
                 </label>
                 <button type="button" disabled={busy} onClick={() => void saveArtist()}>
                   {busy ? "儲存中…" : "✓ 儲存歌手"}

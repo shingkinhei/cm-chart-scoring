@@ -36,6 +36,7 @@ export default async function ArtistDetailPage({
       <h2>{artist.name}</h2>
       <p className="muted">
         <span className="tag">{ARTIST_TYPE_LABEL[artist.artistType]}</span>{" "}
+        {artist.debutYear && <><span className="tag">{artist.debutYear} 年出道</span>{" "}</>}
         主唱 {lead.length} 首・合唱 {featured.length} 首・共 {songs.length} 首
         ・累積 {formatPoints(totalPoints)} 分（主唱 {formatPoints(leadPoints)}
         ＋合唱半分 {formatPoints(featuredPoints)}；官方計法：只計每週聯榜Top10週，主唱全分、合唱半分）
