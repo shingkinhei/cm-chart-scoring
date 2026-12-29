@@ -1,0 +1,127 @@
+-- Artist cleanup candidates (identified 2026-12-29 while filling debut_year).
+-- COMMENTS ONLY: this file intentionally contains no executable statements.
+-- Do NOT delete/merge without Shing's confirmation: merging rows changes
+-- song_artists links and therefore artist scores/statistics.
+--
+-- =====================================================================
+-- A. Same person/group, multiple rows (merge candidates)
+-- =====================================================================
+-- Gin Lee = 李幸倪 (both filled 2010)
+-- Marf 邱彥筒 = 邱彥筒 (both 2023)
+-- Anson Kong = 江熚生 (both 2020; batch-1 SQL also has 江𤒹生 variant)
+-- mansonvibes = 張進翹 (both 2021)
+-- SOPHY = 王嘉儀 (2017)
+-- Bernard Chan = 陳駿軒 (2024)
+-- HANA菊梓喬 = 菊梓喬 (2016)
+-- Claudia Koh = 許東晴 (2021)
+-- RYOTA 片山涼太 = 片山涼太 (2018)
+-- YELLOW黃宣 = 黃宣 (2018); 'Yellow!' is a probable punctuation variant
+--   (unverified, left NULL)
+-- 湯令山 = Gareth.T (both 2021, already known)
+-- 梁子 = before the night ends member 梁子健 (zero-song row)
+--
+-- Case / punctuation / spacing variants of one act:
+-- per se = PER SE (2012)
+-- SENZA A Cappella = SENZA A CAPPELLA = Senza A Cappella (2018, 3 rows)
+-- KOWLOON K = Kowloon K (2019)
+-- Luna Is A Bep = Luna is a Bep (2018)
+-- REVERY = Revery (debut year still unknown, both NULL)
+-- Andy is Typing... = Andy is Typing… = Andy is typing (3 rows;
+--   formed 2016, debut-single year ambiguous 2016/2017, left NULL)
+-- FatBoy = Fatboy (2021; Fatboy is a zero-song row)
+-- Salty Chick = $alty Chick (2021); '$alty Chic' probable typo variant
+--   (unverified, left NULL)
+-- Timberlake Nowhere = Timberlakenothere (probable spacing variant,
+--   identity/year unverified, NULL)
+-- Wantamnam 我地希望 (2023) vs 'Wantamnam 我地希望★' (star variant, NULL)
+--
+-- Chinese-name variants / probable typos:
+-- 表妹 Mona = 表妹Mona (2025)
+-- 陳樂頣 = 陳樂頤 (2023; 頤 is the correct character)
+-- 林愷玲 = 林愷鈴 (2024; 鈴 correct)
+-- 開鎖佬 = Locksmiths 開鎖佬 (2024)
+-- Ragpickers = 拾荒客 (2020)
+-- N.Y.P.D. 南洋派對 = 南洋派對 = 南洋派對 N.Y.P.D. (2018, 3 rows)
+-- 韋禮安 WeiBird = 韋禮安 (2010; WeiBird row has zero songs)
+--
+-- Member-alias rows (not standalone artists):
+-- 6號@RubberBand (member of RubberBand)
+-- 康聰@Zpecial appears only inside a collab row (below)
+--
+-- =====================================================================
+-- B. Collab-combo rows (X / Y, feat., 、) duplicating solo rows
+--    ~45 rows; debut_year deliberately left NULL. Ideally these songs
+--    link via song_artists (primary + featured) instead of a combo row.
+-- =====================================================================
+-- Gordon Flanders (feat. 張天賦); CY Leo ft. Bernard Chan;
+-- CY Leo ft. 王菀之; 林暐竣 Feat. 孫詠嵐; ERROR / 謝安琪;
+-- Freeeboyzzzz (feat. sica); Gareth.T / 張天賦; JFFT 良少;
+-- Kowloon K (feat. 梁子); Michael C / Sinnie Ng;
+-- Novel Fergus / Tyson Yoshi; Teddy Fan / 床哥; Teddy Fan / 米爺;
+-- Teddy Fan / 良少; Y5/MEHZ; 王嘉儀 / PLAYGROUND;
+-- 古天樂 / 林峯 / 宣萱 / 郭羨妮 / 朱鑑然; 米雪 / 趙雅芝; 米爺 / 黃淑蔓;
+-- 呂爵安 / 蔡俊彥; 呂爵安 / Tr33; 李卓庭 / 謝文雅; 李駿傑 / 邱彥筒;
+-- 周卓盈 / 黃明德; 周殷廷 / JFFT; 林奕匡、蔡俊彥; 林暐竣 / FYP;
+-- 邱士縉 / THAIMAY; 姜濤 / Fatboy; 施匡翹、JC;
+-- 張天賦 (feat. Novel Fergus); 張蔓姿 (feat. 4BOUT);
+-- 張蔓姿 / 康聰@Zpecial; 張蔓莎 / 張天穎; 陳柏宇 / 馮允謙;
+-- 麥浚龍 / 陳蕾; 馮允謙(feat. Serrini); 鄭秀文 feat. 尖東夜王;
+-- 魏浚笙 / Nancy Kwai; 蘇雅琳 (feat. 謝安琪); 江若琳 / Bliss;
+-- 曾傲棐 / Serrini; 張蔓姿/曾傲棐-style rows generally.
+-- Note: some combo rows carry real points (e.g. Gordon Flanders
+-- (feat. 張天賦) 101 pts), so merging affects scores.
+--
+-- =====================================================================
+-- C. Zero-song rows (0 main / 0 featured songs, ranks 590-604)
+-- =====================================================================
+-- b e c k y 碧琪, Eagle Chan, Fatboy, K 瘋暴, POMATO, 江若琳 / Bliss,
+-- 米爺, 李卓庭, 施匡翹, 韋禮安 WeiBird, 張學友, 梁子, 曾傲棐 / Serrini,
+-- 楊雅文, 謝文雅.
+-- (李卓庭/施匡翹/張學友/謝文雅 still got debut years in batch 2.)
+--
+-- =====================================================================
+-- D. Suspected junk / non-singer / misattribution (verify before action)
+-- =====================================================================
+-- 高嘉瑜: no released song found; possibly the Taiwan politician of the
+--   same name (meme entry?). Left NULL.
+-- 林超英: former HK Observatory director / weather presenter; guest
+--   credit, no singer debut. NULL.
+-- 宣萱, 黃秋生, 陳家樂, 周家怡: actors with featured vocals only, no
+--   clear solo singer debut. NULL.
+-- 女聲合唱: full name is 陳輝陽 x 女聲合唱; bare name is ambiguous
+--   (filled 2016, the choir's founding year).
+-- ManHanD: Malaysian group, miscategorised as 男歌手 (filled 2008).
+-- Category errors spotted: TELLER and BONBON listed as 組合 but are solo
+--   artists; JESS Law and Dale listed as 男歌手 but are female;
+--   寧花月 listed as 女歌手 but is a band; Bliss listed as 女歌手 but is
+--   probably a male duo; 留香瓊 (male), 陳懿 (female), Cyrill Lotion and
+--   GooChan still 未分類.
+-- Known suspected song misattributions (from 2026-12-28/29, unchanged
+-- pending Shing's confirmation): 離合的藝術 (梁釗峰 not 馮允謙),
+-- 新牌仔 (Gin Lee not 謝雅兒), 致陪伴我的 (梁釗峰 not 陳泳伽),
+-- 下一站 (林芊瑩 not 陳凱詠), 告白前先看天氣預報 (黃妍 not 力臻),
+-- 一生懸命 (魏浚笙 not 姜濤), 沒有你的新學期 (詹天文 not Kiri T),
+-- 孤獨的對岸 (林奕匡 not 陳健安); 一步一悔過 original 馮允謙,
+-- 你是我的專屬配對 original 力臻/Michael C.
+--
+-- =====================================================================
+-- E. Still NULL after batch 2 (unknown / ambiguous, do not guess)
+-- =====================================================================
+-- Convention conflicts needing a decision: 汪明荃 (1966 acting / 1969
+-- records / 1974 singer list), 尹光 (1970 active / ~1973 HK singing /
+-- 1975 hit), Young Hysan (2015 group / 2017 name / 2019 project),
+-- Matt Force (2011 Wildstyle / 2019 unit), 何家銘, 吳崇銘 (no clear solo
+-- debut), 趙展彤, 姜麗文, 薛德勇, ASH 盧信宥, Hei-Z 希晉, 劉威煌,
+-- 駱胤鳴 (SIS 2014, solo unclear), 陳家樂, 楊智遠.
+-- Obscure/unverified indie & feat-only credits: 良少, KOWLOON K is
+-- filled but REVERY/Revery, Bliss, Daniel Toh, Gwenji, JFFT, Midnight
+-- Wander, rosemances, SADJAY, 土風舞冬菇, 小薯茄, 周華欣, 咖啡因公園,
+-- Anniina, Arches, Cassette, CATRINA, Charming Way, Chinky Eyes, CHOR,
+-- dai'zy, DAWN, Dessy, FIESTER, FLAT 550, GTB, Hazie the weirdo, HEDDI,
+-- HLau, Kew蕎, Kwinghei, LydiaBaoBao, N9, RAM, Room307, T.MAX 海淦清,
+-- The Masters, TigerFoo, Tune In, Turbulent, TUT, Virgin Vacation,
+-- Yusobeit, YUTA (identity ambiguous), 大金, 文炎君, 可頣, 初久, 床哥,
+-- 李姬雪, 汪子龍, 東涌事發, 林子超, 林靜翬, 童童, 黃衍仁, 黃瑋中,
+-- 極美樂團, 熱血躺平族, 鄧百亨, 鄧卓林, 鍾說, b e c k y 碧琪,
+-- Eagle Chan, K 瘋暴, POMATO, 米爺, 楊雅文, plus all collab-combo rows
+-- in section B.
