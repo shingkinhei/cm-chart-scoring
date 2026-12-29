@@ -1099,3 +1099,136 @@ export async function getChartStats(chartId: number) {
   };
   return { status: "ok" as const, stats };
 }
+
+// ---- 輪流榜每週分配及交榜紀錄 ----
+// week_charts row = chart assigned that week; submitted=false = assigned
+// but missing. Entries prove submission even if week_charts was never
+// marked (same rule as 榜主分析). No row and no entries = not assigned.
+
+export type RotatingStatus = "submitted" | "missing" | "not-assigned";
+export type RotatingChartRef = {
+  id: number; name: string; owner: string | null; active: boolean;
+  formActiveDate: string | null; toActiveDate: string | null;
+};
+export type RotatingWeekRow = {
+  week: number;
+  assigned: RotatingChartRef[];
+  submitted: RotatingChartRef[];
+  missing: RotatingChartRef[];
+  /** status per rotating chart id, for the weekly matrix */
+  statusByChart: Record<number, RotatingStatus>;
+};
+export type RotatingChartHistory = {
+  chart: RotatingChartRef;
+  assignedWeeks: number[]; submittedWeeks: number[]; missingWeeks: number[];
+  assignedCount: number; submittedCount: number; missingCount: number;
+  submissionRate: number | null;
+  lastSubmittedWeek: number | null;
+};
+
+export async function getRotatingSchedule(yearParam?: number) {
+  const supabase = getSupabase();
+  if (!supabase) return { status: "not-configured" as const };
+  const [weeksRes, chartsRes, weekChartsRes, entriesRes, yearRows] = await Promise.all([
+    fetchAllRows<any>(supabase, (f, t) =>
+      supabase.from("weeks").select("id, year, week").range(f, t)),
+    fetchAllRows<any>(supabase, (f, t) =>
+      supabase.from("charts")
+        .select("id, name, owner_name, kind, active, year, form_active_date, to_active_date")
+        .eq("kind", "rotating").range(f, t)),
+    fetchAllRows<any>(supabase, (f, t) =>
+      supabase.from("week_charts").select("week_id, chart_id, submitted").range(f, t)),
+    fetchAllRows<any>(supabase, (f, t) =>
+      supabase.from("chart_entries").select("week_id, chart_id").range(f, t)),
+    getYears(),
+  ]);
+  const error = weeksRes.error ?? chartsRes.error ?? weekChartsRes.error ?? entriesRes.error;
+  if (error) return { status: "error" as const, message: error };
+
+  const weeks = (weeksRes.rows as WeekRow[])
+    .sort((a, b) => b.year - a.year || b.week - a.week);
+  const rotating = chartsRes.rows as ChartRow[];
+  const years = [...new Set([
+    ...yearRows.map((y) => y.year),
+    ...weeks.map((w) => w.year),
+    ...rotating.map((c) => c.year),
+  ])].sort((a, b) => b - a);
+  // Default: latest year that has weeks (an empty future year must not
+  // become the landing page).
+  const year = yearParam !== undefined && years.includes(yearParam)
+    ? yearParam : (weeks[0]?.year ?? years[0]);
+  const weeksInYear = weeks.filter((w) => w.year === year)
+    .sort((a, b) => a.week - b.week);
+  const chartsInYear = rotating.filter((c) => c.year === year)
+    .sort((a, b) => a.name.localeCompare(b.name, "zh-Hant"));
+  const chartIds = new Set(chartsInYear.map((c) => c.id));
+  const weekById = new Map(weeksInYear.map((w) => [w.id, w]));
+
+  const status = new Map<string, RotatingStatus>();
+  const key = (weekId: number, chartId: number) => `${weekId}:${chartId}`;
+  for (const wc of weekChartsRes.rows as { week_id: number; chart_id: number; submitted: boolean }[]) {
+    if (!weekById.has(wc.week_id) || !chartIds.has(wc.chart_id)) continue;
+    status.set(key(wc.week_id, wc.chart_id), wc.submitted ? "submitted" : "missing");
+  }
+  for (const e of entriesRes.rows as { week_id: number; chart_id: number }[]) {
+    if (!weekById.has(e.week_id) || !chartIds.has(e.chart_id)) continue;
+    status.set(key(e.week_id, e.chart_id), "submitted");
+  }
+
+  const ref = (c: ChartRow): RotatingChartRef => ({
+    id: c.id, name: c.name, owner: c.owner_name, active: c.active,
+    formActiveDate: c.form_active_date, toActiveDate: c.to_active_date,
+  });
+
+  const weekRows: RotatingWeekRow[] = weeksInYear.map((w) => {
+    const statusByChart: Record<number, RotatingStatus> = {};
+    const assigned: RotatingChartRef[] = [];
+    const submitted: RotatingChartRef[] = [];
+    const missing: RotatingChartRef[] = [];
+    for (const c of chartsInYear) {
+      const s = status.get(key(w.id, c.id)) ?? "not-assigned";
+      statusByChart[c.id] = s;
+      if (s !== "not-assigned") assigned.push(ref(c));
+      if (s === "submitted") submitted.push(ref(c));
+      if (s === "missing") missing.push(ref(c));
+    }
+    return { week: w.week, assigned, submitted, missing, statusByChart };
+  });
+
+  const histories: RotatingChartHistory[] = chartsInYear.map((c) => {
+    const assignedWeeks: number[] = [];
+    const submittedWeeks: number[] = [];
+    const missingWeeks: number[] = [];
+    for (const w of weeksInYear) {
+      const s = status.get(key(w.id, c.id));
+      if (!s) continue;
+      assignedWeeks.push(w.week);
+      (s === "submitted" ? submittedWeeks : missingWeeks).push(w.week);
+    }
+    return {
+      chart: ref(c), assignedWeeks, submittedWeeks, missingWeeks,
+      assignedCount: assignedWeeks.length,
+      submittedCount: submittedWeeks.length,
+      missingCount: missingWeeks.length,
+      submissionRate: assignedWeeks.length
+        ? submittedWeeks.length / assignedWeeks.length : null,
+      lastSubmittedWeek: submittedWeeks.length
+        ? submittedWeeks[submittedWeeks.length - 1] : null,
+    };
+  }).sort((a, b) => b.submittedCount - a.submittedCount ||
+    b.assignedCount - a.assignedCount ||
+    a.chart.name.localeCompare(b.chart.name, "zh-Hant"));
+
+  return {
+    status: "ok" as const, year, years,
+    charts: chartsInYear.map(ref),
+    weekRows, histories,
+    totals: {
+      rotatingCharts: chartsInYear.length,
+      weeks: weeksInYear.length,
+      assigned: histories.reduce((s, h) => s + h.assignedCount, 0),
+      submitted: histories.reduce((s, h) => s + h.submittedCount, 0),
+      missing: histories.reduce((s, h) => s + h.missingCount, 0),
+    },
+  };
+}

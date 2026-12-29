@@ -196,3 +196,11 @@ header.site nav { flex-wrap: wrap; }
 @media (prefers-reduced-motion: reduce) {
   .stats-section-chevron { transition: none; }
 }
+
+/* Rotating chart schedule */
+.rotating-scroll { overflow-x: auto; }
+table.rotating-matrix th, table.rotating-matrix td { white-space: nowrap; }
+.rotating-cell { text-align: center; }
+.rotating-submitted { color: #7ee2a0; }
+.rotating-missing { color: var(--accent-2); font-weight: 700; }
+.rotating-not-assigned { color: var(--muted); }

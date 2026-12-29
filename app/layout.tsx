@@ -19,6 +19,7 @@ export default function RootLayout({
             <nav>
               <Link href="/rankings">榜單名次</Link>
               <Link href="/charts">榜單</Link>
+              <Link href="/rotating">輪流榜</Link>
               <Link href="/songs">歌曲</Link>
               <Link href="/artists">歌手</Link>
               <Link href="/stats">統計</Link>
