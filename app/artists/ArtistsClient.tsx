@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ARTIST_TYPE_LABEL, formatPoints, type ArtistSummary, type ArtistType } from "@/lib/supabase";
+import { compareEnThenStroke } from "@/lib/sort";
 
 const TYPE_OPTIONS: { value: ArtistType | "all"; label: string }[] = [
   { value: "all", label: "全部" },
@@ -16,6 +17,7 @@ const TYPE_OPTIONS: { value: ArtistType | "all"; label: string }[] = [
 export default function ArtistsClient({ artists }: { artists: ArtistSummary[] }) {
   const [type, setType] = useState<ArtistType | "all">("all");
   const [debutYear, setDebutYear] = useState<string>("all");
+  const [sort, setSort] = useState<"points" | "songs" | "name">("points");
   const [query, setQuery] = useState("");
 
   const debutYears = useMemo(
@@ -28,51 +30,80 @@ export default function ArtistsClient({ artists }: { artists: ArtistSummary[] })
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return artists.filter(
+    const list = artists.filter(
       (a) =>
         (type === "all" || a.artistType === type) &&
         (debutYear === "all" ||
           (debutYear === "none" ? a.debutYear === null : a.debutYear === Number(debutYear))) &&
         (!needle || a.name.toLowerCase().includes(needle)),
     );
-  }, [artists, type, debutYear, query]);
+    return [...list].sort((a, b) =>
+      sort === "name"
+        ? compareEnThenStroke(a.name, b.name)
+        : sort === "songs"
+          ? b.songCount - a.songCount || b.totalPoints - a.totalPoints || compareEnThenStroke(a.name, b.name)
+          : b.totalPoints - a.totalPoints || b.songCount - a.songCount || compareEnThenStroke(a.name, b.name),
+    );
+  }, [artists, type, debutYear, sort, query]);
 
   return (
     <>
-      <div className="admin-row">
-        <label>
-          分類
-          <select value={type} onChange={(e) => setType(e.target.value as ArtistType | "all")}>
-            {TYPE_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-                {o.value !== "all"
-                  ? `（${artists.filter((a) => a.artistType === o.value).length}）`
-                  : `（${artists.length}）`}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          出道年份
-          <select value={debutYear} onChange={(e) => setDebutYear(e.target.value)}>
-            <option value="all">全部年份</option>
-            {debutYears.map((y) => (
-              <option key={y} value={y}>{y} 年</option>
-            ))}
-            <option value="none">未填寫</option>
-          </select>
-        </label>
-        <label>
-          搜尋歌手
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="歌手名"
-          />
-        </label>
-        <span className="muted">顯示 {filtered.length} 位歌手</span>
+      <div className="admin-card">
+        <div className="admin-row" style={{ marginTop: 0 }}>
+          <label>
+            搜尋歌手
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="歌手名"
+            />
+          </label>
+          <label>
+            分類
+            <select value={type} onChange={(e) => setType(e.target.value as ArtistType | "all")}>
+              {TYPE_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                  {o.value !== "all"
+                    ? `（${artists.filter((a) => a.artistType === o.value).length}）`
+                    : `（${artists.length}）`}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            出道年份
+            <select value={debutYear} onChange={(e) => setDebutYear(e.target.value)}>
+              <option value="all">全部年份</option>
+              {debutYears.map((y) => (
+                <option key={y} value={y}>{y} 年</option>
+              ))}
+              <option value="none">未填寫</option>
+            </select>
+          </label>
+          <label>
+            排序
+            <select value={sort} onChange={(e) => setSort(e.target.value as "points" | "songs" | "name")}>
+              <option value="points">累積分數</option>
+              <option value="songs">歌曲總數</option>
+              <option value="name">歌手名（英→筆劃）</option>
+            </select>
+          </label>
+        </div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+          <span className="muted">顯示 {filtered.length} 位歌手</span>
+          {(type !== "all" || debutYear !== "all" || query) && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => { setType("all"); setDebutYear("all"); setQuery(""); }}
+            >
+              清除篩選
+            </button>
+          )}
+        </div>
       </div>
+
       {filtered.length === 0 ? (
         <div className="notice"><p>冇符合嘅歌手。</p></div>
       ) : (
@@ -80,6 +111,7 @@ export default function ArtistsClient({ artists }: { artists: ArtistSummary[] })
           <table className="chart">
             <thead>
               <tr>
+                <th className="num">名次</th>
                 <th>歌手</th>
                 <th>分類</th>
                 <th className="num hide-sm">出道年份</th>
@@ -93,8 +125,9 @@ export default function ArtistsClient({ artists }: { artists: ArtistSummary[] })
               </tr>
             </thead>
             <tbody>
-              {filtered.map((a) => (
-                <tr key={a.id}>
+              {filtered.map((a, idx) => (
+                <tr key={a.id} className={idx === 0 && sort === "points" && a.totalPoints > 0 ? "champion top10" : ""}>
+                  <td className="num muted">{idx + 1}</td>
                   <td className="song-title">
                     <Link href={`/artists/${a.id}`}>{a.name}</Link>
                   </td>
@@ -106,7 +139,7 @@ export default function ArtistsClient({ artists }: { artists: ArtistSummary[] })
                   <td className="num hide-sm">{a.bestRank ?? "—"}</td>
                   <td className="num hide-sm">{formatPoints(a.leadPoints)}</td>
                   <td className="num hide-sm">{formatPoints(a.featuredPoints)}</td>
-                  <td className="num">{formatPoints(a.totalPoints)}</td>
+                  <td className="num"><strong>{formatPoints(a.totalPoints)}</strong></td>
                 </tr>
               ))}
             </tbody>
