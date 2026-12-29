@@ -123,8 +123,7 @@ export default function ChartPinManager({
   }
 
   async function copyPin(chart: Chart) {
-    const code = pins[chart.id];
-    if (!code) return;
+    const code = pins[chart.id] ?? "123456";
     const text = `${chart.name}（${chart.year}）交榜 PIN 碼：${code}`;
     try {
       await navigator.clipboard.writeText(text);
@@ -136,11 +135,9 @@ export default function ChartPinManager({
   }
 
   async function copyAllPins() {
-    const lines = shownCharts
-      .filter((c) => pins[c.id])
-      .map((c) => `${c.name}（${c.year}）：${pins[c.id]}`);
+    const lines = shownCharts.map((c) => `${c.name}（${c.year}）：${pins[c.id] ?? "123456"}`);
     if (lines.length === 0) {
-      setError("目前未有已設定 PIN 碼可以複製。");
+      setError("目前未有會員榜可以複製。");
       return;
     }
     try {
@@ -158,18 +155,20 @@ export default function ChartPinManager({
         <div>
           <h2 style={{ margin: 0 }}>榜主交榜 PIN 碼管理</h2>
           <p className="panel-sub">
-            每個會員榜各自有專屬 PIN 碼（只限管理員檢視／修改，公眾無法讀取）。榜主於交榜頁只需揀榜單同輸入 PIN 碼即可提交。
+            所有會員榜預設交榜 PIN 碼為 <code>123456</code>（只限管理員檢視／修改，公眾無法讀取）。管理員可隨時逐個改密碼或隨機產生新 PIN 碼。
           </p>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button
-            type="button"
-            className="btn btn-sm"
-            disabled={busy || missingPinCharts.length === 0}
-            onClick={() => void generateAllMissing()}
-          >
-            🎲 為未設定榜一鍵產生 PIN（{missingPinCharts.length}）
-          </button>
+          {missingPinCharts.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={busy}
+              onClick={() => void generateAllMissing()}
+            >
+              🎲 為未設定榜一鍵產生隨機 PIN（{missingPinCharts.length}）
+            </button>
+          )}
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => void copyAllPins()}>
             📋 複製全部 PIN 清單
           </button>
@@ -204,8 +203,9 @@ export default function ChartPinManager({
       ) : (
         <ul className="admin-chart-list">
           {shownCharts.map((c) => {
-            const savedPin = pins[c.id];
-            const draft = drafts[c.id] ?? "";
+            const savedPin = pins[c.id] ?? "123456";
+            const draft = drafts[c.id] ?? savedPin;
+            const isDefault = savedPin === "123456";
             return (
               <li key={c.id}>
                 <span>
@@ -213,14 +213,14 @@ export default function ChartPinManager({
                   <span className="tag">{c.year}</span>{" "}
                   <span className="tag">{c.kind === "rotating" ? "輪流榜" : "常規榜"}</span>
                 </span>
-                <span className={savedPin ? "badge badge-green" : "badge badge-rose"}>
-                  {savedPin ? "✓ 已設 PIN" : "未設定"}
+                <span className={isDefault ? "badge badge-gold" : "badge badge-green"}>
+                  {isDefault ? "預設 123456" : "✓ 自訂 PIN"}
                 </span>
                 <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
                   <input
                     aria-label={`${c.name} PIN 碼`}
                     value={draft}
-                    placeholder="4–20 字元 PIN"
+                    placeholder="預設 123456"
                     style={{ width: 138, fontFamily: "monospace" }}
                     onChange={(e) => setDrafts((prev) => ({ ...prev, [c.id]: e.target.value }))}
                   />
