@@ -7,6 +7,7 @@ import {
 import StatsControls from "./StatsControls";
 import StatsLoading from "./StatsLoading";
 import ArtistStatsSection from "./ArtistStatsSection";
+import StatsSection, { StatsSectionToolbar } from "./StatsSection";
 import { BarChart, PointsTrendChart } from "@/app/components/Charts";
 
 export const dynamic = "force-dynamic";
@@ -109,7 +110,7 @@ function OwnerTable({ rows }: { rows: OwnerStatsRow[] }) {
 function OwnerDetail({ o }: { o: OwnerStatsRow }) {
   return (
     <>
-      <h2>榜主詳情：{o.owner}</h2>
+      <h3>榜主詳情：{o.owner}</h3>
       <p className="muted">
         擁有 {o.chartCount} 個榜（{o.charts.map((c) => (
           <span key={c.id}><Link href={`/charts/${c.id}`}>{c.name}</Link>{" "}</span>
@@ -133,7 +134,7 @@ function OwnerDetail({ o }: { o: OwnerStatsRow }) {
         }))} />
       {o.championHistory.length > 0 && (
         <>
-          <h2>{o.owner} 歷週冠軍同聯榜名次</h2>
+          <h3>{o.owner} 歷週冠軍同聯榜名次</h3>
           <table className="chart">
             <thead><tr>
               <th>週數</th><th>榜單</th><th>冠軍歌</th><th>主唱</th>
@@ -206,10 +207,13 @@ async function StatsContent({ sp }: { sp: StatsSearchParams }) {
               ? "個別榜以該榜名次計分（頭 10 位 12–3 分），冠軍週數即該榜冠軍週數，最高名次即該榜最高位置。"
               : "全部榜只計每週聯榜Top10週數分數（官方頒獎禮計法），冠軍週數即聯榜冠軍週數，上榜週數即入聯榜頭十週數，最高名次即聯榜最高名次。"}
           </p>
+          <StatsSectionToolbar />
           {result.songRows.length === 0 ? (
             <div className="notice"><p>呢段期間暫時未有計分資料。</p></div>
           ) : (
             <>
+              <StatsSection id="charts" title="圖表" defaultOpen
+                subtitle="頭 10 首歌曲／歌手總分、頭 5 首走勢">
               <BarChart title="頭 10 首歌曲總分"
                 items={result.songRows.slice(0, 10).map((r) => ({
                   label: r.title, sub: r.artist, value: r.totalPoints,
@@ -221,14 +225,21 @@ async function StatsContent({ sp }: { sp: StatsSearchParams }) {
                   href: `/artists/${r.artistId}`,
                 }))} />
               <PointsTrendChart title="頭 5 首歌曲每週分數走勢" trend={result.trend} />
-              <h2>歌曲統計{result.songRows.length > SONG_LIMIT
-                ? `（頭 ${SONG_LIMIT} 首）` : `（${result.songRows.length} 首）`}</h2>
-              <SongStatsTable
-                rows={result.songRows.slice(0, SONG_LIMIT)}
-                peakLabel={result.chart ? "該榜最高" : "聯榜最高"}
-              />
-              <ArtistStatsSection rows={result.artistRows} />
-              <h2>幕後統計（詞／曲／編／監）</h2>
+              </StatsSection>
+              <StatsSection id="songs" title="歌曲統計"
+                subtitle={result.songRows.length > SONG_LIMIT
+                  ? `頭 ${SONG_LIMIT} 首` : `${result.songRows.length} 首`}>
+                <SongStatsTable
+                  rows={result.songRows.slice(0, SONG_LIMIT)}
+                  peakLabel={result.chart ? "該榜最高" : "聯榜最高"}
+                />
+              </StatsSection>
+              <StatsSection id="artists" title="歌手統計"
+                subtitle={`${result.artistRows.length} 位・男／女／組合／合作分類`}>
+                <ArtistStatsSection rows={result.artistRows} embedded />
+              </StatsSection>
+              <StatsSection id="credits" title="幕後統計"
+                subtitle="詞／曲／編／監">
               <p className="muted">
                 跟官方頒獎禮計法：歌曲只計每週聯榜Top10週數分數，
                 同一崗位多人署名（以「/」分隔）平分該歌分數，總分可有 .5
@@ -241,14 +252,18 @@ async function StatsContent({ sp }: { sp: StatsSearchParams }) {
               </p>
               {CREDIT_ROLES.map(({ key, label, awardLabel }) => (
                 <div key={key}>
-                  <h2>{awardLabel}（{label}）</h2>
+                  <h3>{awardLabel}（{label}）</h3>
                   <CreditTable rows={result.creditRows[key]} />
                 </div>
               ))}
+              </StatsSection>
             </>
           )}
 
-          <h2>榜主分析</h2>
+          <StatsSection id="owners" title="榜主分析"
+            subtitle={result.selectedOwner
+              ? result.selectedOwner.owner
+              : `${result.ownerRows.length} 位榜主`}>
           <p className="muted">
             按榜主（未填榜主以榜名計）統計呢段期間交榜情況、口味同同聯榜嘅一致度：
             「冠軍入聯榜頭十」即佢榜冠軍歌嗰週喺聯榜排頭十嘅比率。
@@ -281,6 +296,7 @@ async function StatsContent({ sp }: { sp: StatsSearchParams }) {
               <OwnerTable rows={result.ownerRows} />
             </>
           )}
+          </StatsSection>
         </>
       )}
     </>

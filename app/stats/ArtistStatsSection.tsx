@@ -20,7 +20,11 @@ const TYPE_TABS: { value: ArtistType | "all"; label: string }[] = [
 
 const SUMMARY_TYPES: ArtistType[] = ["male", "female", "group", "mixed", "unknown"];
 
-export default function ArtistStatsSection({ rows }: { rows: StatsArtistRow[] }) {
+export default function ArtistStatsSection({ rows, embedded = false }: {
+  rows: StatsArtistRow[];
+  /** Inside a collapsible StatsSection the heading lives in the summary. */
+  embedded?: boolean;
+}) {
   const [type, setType] = useState<ArtistType | "all">("all");
 
   const filtered = useMemo(
@@ -44,9 +48,11 @@ export default function ArtistStatsSection({ rows }: { rows: StatsArtistRow[] })
 
   return (
     <>
-      <h2>歌手統計{filtered.length > ARTIST_LIMIT
-        ? `（${activeLabel}頭 ${ARTIST_LIMIT} 位）`
-        : `（${activeLabel}${filtered.length} 位）`}</h2>
+      {!embedded && (
+        <h2>歌手統計{filtered.length > ARTIST_LIMIT
+          ? `（${activeLabel}頭 ${ARTIST_LIMIT} 位）`
+          : `（${activeLabel}${filtered.length} 位）`}</h2>
+      )}
 
       <div className="admin-row" role="tablist" aria-label="歌手分類">
         {TYPE_TABS.map((tab) => {
