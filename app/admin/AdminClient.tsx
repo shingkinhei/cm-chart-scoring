@@ -8,6 +8,7 @@ import ForumImport from "./ForumImport";
 import ArtistMapping from "./ArtistMapping";
 import SongReleaseYear from "./SongReleaseYear";
 import SongArtistEditor from "./SongArtistEditor";
+import PendingSubmissions from "./PendingSubmissions";
 
 const ADMIN_EMAIL = "shingkinhei@gmail.com";
 const MAX_ROWS = 20;
@@ -943,6 +944,10 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
         )}
       </section>
 
+
+      {section === "admin" && supabase && (
+        <PendingSubmissions supabase={supabase} />
+      )}
 
       {section === "admin" && supabase && (
         <SongArtistEditor
