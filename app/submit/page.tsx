@@ -19,7 +19,7 @@ export default async function SubmitPage({
         <div>
           <h1 className="page-head-title">榜主入榜交榜</h1>
           <p className="page-head-sub">
-            憑管理員提供嘅交榜 PIN 碼即可交榜（唔使填榜主名稱）；點選候選歌曲、載入上週名次微調，或貼上文字自動填入；頭 10 位計 12–3 分。
+            三步完成交榜：揀榜入 PIN → 點選歌曲排位（或載入上週微調）→ 核對提交；頭 10 位計 12–3 分。
           </p>
         </div>
       </div>
@@ -28,9 +28,14 @@ export default async function SubmitPage({
         initialWeek={num(params.week)}
         initialChartId={num(params.chart)}
       />
-      <div style={{ marginTop: 28 }}>
-        <SubmissionTimetable compact />
-      </div>
+      <details className="panel submit-timetable-collapse" style={{ marginTop: 22 }}>
+        <summary className="submit-timetable-summary">
+          📅 查看本週及未來輪流榜交榜時間表（撳此展開）
+        </summary>
+        <div style={{ marginTop: 14 }}>
+          <SubmissionTimetable compact />
+        </div>
+      </details>
     </main>
   );
 }
