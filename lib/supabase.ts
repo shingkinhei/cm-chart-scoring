@@ -1730,14 +1730,21 @@ export async function getSubmissionTimetable() {
   }
 
   const anchor = entries.findIndex((e) => e.phase !== "past");
+  const upcomingAll = entries.filter((e) => e.phase !== "past");
+  const lastScheduledIdx = upcomingAll.reduce(
+    (last, e, idx) => (e.assigned.length > 0 ? idx : last),
+    -1,
+  );
+  const upcomingCount = Math.min(12, Math.max(4, lastScheduledIdx + 1));
   const startIdx = anchor === -1
     ? Math.max(0, entries.length - 10)
     : Math.max(0, anchor - 4);
+  const pastShown = anchor === -1 ? 0 : anchor - startIdx;
   return {
     status: "ok" as const,
     today: fmtDateOnly(today),
-    entries: entries.slice(startIdx, startIdx + 10),
-    upcoming: entries.filter((e) => e.phase !== "past").slice(0, 4),
+    entries: entries.slice(startIdx, startIdx + Math.max(10, pastShown + upcomingCount)),
+    upcoming: upcomingAll.slice(0, upcomingCount),
   };
 }
 

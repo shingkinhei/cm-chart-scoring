@@ -99,7 +99,8 @@ export default function SubmitClient({
   const [year, setYear] = useState<number | null>(null);
   const [week, setWeek] = useState<number>(1);
   const [chartId, setChartId] = useState<number | null>(null);
-  const [ownerName, setOwnerName] = useState("");
+  const [pin, setPin] = useState("");
+  const [showPin, setShowPin] = useState(false);
   const [contact, setContact] = useState("");
   const [note, setNote] = useState("");
   const [rows, setRows] = useState<Row[]>(emptyRows());
@@ -218,7 +219,6 @@ export default function SubmitClient({
         const c = loadedCharts.find((x) => x.id === initialChartId);
         if (c) {
           setChartId(c.id);
-          if (c.owner_name) setOwnerName((prev) => prev || c.owner_name!);
           if (!initialYear) setYear(c.year);
         }
       }
@@ -666,7 +666,7 @@ export default function SubmitClient({
   function plainText(submitRows: SubmitRow[]): string {
     const lines = submitRows.filter((r) => r.title).map((r) =>
       `${r.position}. ${r.title} - ${r.artist}${r.collaborators ? ` (feat. ${r.collaborators})` : ""}${r.release_year ? ` [${r.release_year}]` : ""}${r.source === "non-plug" ? "（非派台／自薦）" : ""}`);
-    return `${chart?.name ?? "會員榜"} ${year ?? ""} 年第 ${week} 週${ownerName ? `（榜主：${ownerName}）` : ""}\n${lines.join("\n")}`;
+    return `${chart?.name ?? "會員榜"} ${year ?? ""} 年第 ${week} 週${chart?.owner_name ? `（榜主：${chart.owner_name}）` : ""}\n${lines.join("\n")}`;
   }
 
   async function copyPlainText() {
@@ -684,7 +684,7 @@ export default function SubmitClient({
     e.preventDefault();
     if (!supabase) return;
     if (!chart || year === null) { setError("請先揀年份、週數同會員榜。"); return; }
-    if (!ownerName.trim()) { setError("請填榜主名稱，方便管理員核對。"); return; }
+    if (!isAdmin && !pin.trim()) { setError("請輸入該會員榜嘅交榜 PIN 碼。"); return; }
     const submitRows = toSubmitRows();
     const invalid = validateRows(submitRows);
     if (invalid) { setError(invalid); return; }
@@ -697,21 +697,22 @@ export default function SubmitClient({
         setExisting(true);
         setMessage(`已直接入榜 ${count} 首（${chart.name} ${year} 年第 ${week} 週），聯榜分數已更新。`);
       } else {
-        const { error: err } = await supabase.from("chart_submissions").insert({
-          chart_id: chart.id, year, week,
-          owner_name: ownerName.trim(),
-          contact: contact.trim() || null,
-          note: note.trim() || null,
-          entries: filled,
-          status: "pending",
+        const { error: err } = await supabase.rpc("submit_chart_with_pin", {
+          p_chart_id: chart.id,
+          p_year: year,
+          p_week: week,
+          p_pin: pin.trim(),
+          p_entries: filled,
+          p_contact: contact.trim() || null,
+          p_note: note.trim() || null,
         });
         if (err) {
           setCopyText(plainText(submitRows));
           throw new Error(
-            `提交失敗：${err.message}。如果係資料表未建立，請管理員先喺 Supabase SQL Editor 執行 supabase/chart-submissions.sql；你亦可複製下面文字交俾管理員。`,
+            `提交失敗：${err.message}（你亦可複製下面純文字榜單交俾管理員）。`,
           );
         }
-        setMessage(`已提交 ${filled.length} 首（${chart.name} ${year} 年第 ${week} 週），等管理員審核後正式計分。唔使重複提交。`);
+        setMessage(`PIN 驗證成功！已提交 ${filled.length} 首（${chart.name} ${year} 年第 ${week} 週），等管理員審核後正式計分。唔使重複提交。`);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "提交失敗，請再試。");
@@ -731,15 +732,15 @@ export default function SubmitClient({
 
   return (
     <form onSubmit={handleSubmit}>
-      {/* Step 1: Chart & Owner Info */}
+      {/* Step 1: Chart & PIN Verification */}
       <section className="panel" style={{ marginBottom: 18 }}>
         <div className="panel-head">
           <div>
-            <h2 className="panel-title">1. 榜單資料與交榜週期</h2>
+            <h2 className="panel-title">1. 榜單資料與 PIN 碼驗證</h2>
             <p className="panel-sub">
               {isAdmin
-                ? "管理員模式：提交後會直接入榜計分。"
-                : "唔使登入：提交後由管理員審核批准即正式計分。"}
+                ? "管理員模式：唔需要 PIN 碼，提交後會直接入榜計分。"
+                : "唔使登入、唔使填榜主名稱：揀好會員榜並輸入專屬 PIN 碼，提交後由管理員審核批准即正式計分。"}
             </p>
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -768,8 +769,6 @@ export default function SubmitClient({
             <select value={chartId ?? ""} onChange={(e) => {
               const id = Number(e.target.value);
               setChartId(id);
-              const c = charts.find((x) => x.id === id);
-              if (c?.owner_name && !ownerName) setOwnerName(c.owner_name);
             }} required>
               <option value="" disabled>— 揀會員榜 —</option>
               {chartsInYear.map((c) => (
@@ -779,10 +778,31 @@ export default function SubmitClient({
               ))}
             </select>
           </label>
-          <label>
-            榜主名稱 *
-            <input value={ownerName} onChange={(e) => setOwnerName(e.target.value)} required placeholder="論壇用戶名" />
-          </label>
+          {!isAdmin && (
+            <label style={{ minWidth: 210 }}>
+              交榜 PIN 碼 *
+              <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                <input
+                  type={showPin ? "text" : "password"}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={pin}
+                  onChange={(e) => setPin(e.target.value)}
+                  required
+                  placeholder="輸入管理員提供嘅 PIN 碼"
+                  style={{ flex: 1, minWidth: 140 }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setShowPin((v) => !v)}
+                  title={showPin ? "隱藏 PIN 碼" : "顯示 PIN 碼"}
+                >
+                  {showPin ? "隱藏" : "顯示"}
+                </button>
+              </div>
+            </label>
+          )}
           <label>
             聯絡方法（可選）
             <input value={contact} onChange={(e) => setContact(e.target.value)} placeholder="電郵／論壇私訊" />

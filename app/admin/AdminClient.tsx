@@ -10,11 +10,13 @@ import ArtistMapping from "./ArtistMapping";
 import SongReleaseYear from "./SongReleaseYear";
 import SongArtistEditor from "./SongArtistEditor";
 import PendingSubmissions from "./PendingSubmissions";
+import FutureAllocationPlanner from "./FutureAllocationPlanner";
+import ChartPinManager from "./ChartPinManager";
 
 const ADMIN_EMAIL = "shingkinhei@gmail.com";
 const MAX_ROWS = 20;
 
-type Week = { id: number; year: number; week: number };
+type Week = { id: number; year: number; week: number; starts_on?: string | null };
 type Chart = {
   id: number; name: string; kind: "regular" | "rotating"; active: boolean;
   year: number; form_active_date: string | null; to_active_date: string | null;
@@ -105,8 +107,13 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
       const h = window.location.hash;
       if (h === "#admin-songs") setActiveTab("songs");
       else if (h === "#admin-artists" || h === "#admin-artist-types") setActiveTab("artists");
-      else if (h === "#admin-active-dates") setActiveTab("schedule");
-      else if (h === "#admin-submissions" || h === "#admin-allocation" || h === "#admin-entry") setActiveTab("weekly");
+      else if (h === "#admin-active-dates" || h === "#admin-pins") setActiveTab("schedule");
+      else if (
+        h === "#admin-submissions" ||
+        h === "#admin-allocation" ||
+        h === "#admin-future-allocation" ||
+        h === "#admin-entry"
+      ) setActiveTab("weekly");
     }
     syncHash();
     window.addEventListener("hashchange", syncHash);
@@ -146,9 +153,14 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
   const loadBase = useCallback(async () => {
     if (!supabase) return;
     const [weeksRes, chartsRes, artistsRes, songsRes, yearsRes, entriesRes] = await Promise.all([
-      supabase.from("weeks").select("id, year, week")
+      supabase.from("weeks").select("id, year, week, starts_on")
         .order("year", { ascending: false }).order("week", { ascending: false })
-        .range(0, 9999),
+        .range(0, 9999)
+        .then(async (res) => res.error
+          ? supabase.from("weeks").select("id, year, week")
+              .order("year", { ascending: false }).order("week", { ascending: false })
+              .range(0, 9999)
+          : res),
       supabase.from("charts").select("id, name, kind, active, year, form_active_date, to_active_date")
         .order("year", { ascending: false }).order("name"),
       supabase.from("artists").select("id, name, artist_type, debut_year").order("name").range(0, 9999),
@@ -1103,6 +1115,32 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
             )}
           </section>
 
+          {supabase && (
+            <FutureAllocationPlanner
+              supabase={supabase}
+              charts={charts}
+              weeks={weeks}
+              years={years}
+              defaultYear={
+                selectedWeek
+                  ? selectedWeek.week >= 52
+                    ? selectedWeek.year + 1
+                    : selectedWeek.year
+                  : now.getFullYear()
+              }
+              defaultWeek={
+                selectedWeek
+                  ? selectedWeek.week >= 52
+                    ? 1
+                    : selectedWeek.week + 1
+                  : 1
+              }
+              onSaved={async () => {
+                await Promise.all([loadBase(), loadWeekCharts()]);
+              }}
+            />
+          )}
+
           <section className="admin-card" id="admin-entry">
             <h2>入榜編輯{selectedWeek ? `（${selectedWeek.year} 年第 ${selectedWeek.week} 週）` : ""}</h2>
             <div className="admin-row">
@@ -1322,6 +1360,8 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
       {/* ==================== TAB 4: CHARTS & YEARS SCHEDULE ==================== */}
       {((section === "admin" && activeTab === "schedule") || section === "settings") && (
         <>
+          {supabase && <ChartPinManager supabase={supabase} charts={charts} />}
+
           <section className="admin-card">
             <h2>年份管理</h2>
             <p className="muted">

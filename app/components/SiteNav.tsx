@@ -27,6 +27,8 @@ const PUBLIC_EXTRA_LINKS = [
 const ADMIN_LINKS = [
   { href: "/admin", label: "管理員工作台" },
   { href: "/admin#admin-allocation", label: "榜分配／交榜審核" },
+  { href: "/admin#admin-future-allocation", label: "未來交榜編排" },
+  { href: "/admin#admin-pins", label: "交榜 PIN 碼管理" },
   { href: "/admin#admin-songs", label: "歌曲管理" },
   { href: "/admin#admin-artists", label: "歌手管理" },
   { href: "/admin#admin-active-dates", label: "榜單有效時間" },
