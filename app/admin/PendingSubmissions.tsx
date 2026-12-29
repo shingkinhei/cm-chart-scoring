@@ -18,7 +18,15 @@ type Submission = {
   charts: { name: string } | { name: string }[] | null;
 };
 
-export default function PendingSubmissions({ supabase }: { supabase: SupabaseClient }) {
+export default function PendingSubmissions({
+  supabase,
+  onCountChange,
+  onApproved,
+}: {
+  supabase: SupabaseClient;
+  onCountChange?: (count: number) => void;
+  onApproved?: () => Promise<void> | void;
+}) {
   const [items, setItems] = useState<Submission[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -33,12 +41,14 @@ export default function PendingSubmissions({ supabase }: { supabase: SupabaseCli
       .order("created_at", { ascending: true });
     setLoaded(true);
     if (err) {
-      // Table not created yet: stay quiet here, /submit explains the SQL.
       setItems([]);
+      onCountChange?.(0);
       return;
     }
-    setItems((data ?? []) as unknown as Submission[]);
-  }, [supabase]);
+    const list = (data ?? []) as unknown as Submission[];
+    setItems(list);
+    onCountChange?.(list.length);
+  }, [supabase, onCountChange]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -52,6 +62,7 @@ export default function PendingSubmissions({ supabase }: { supabase: SupabaseCli
           .update({ status: "approved", reviewed_at: new Date().toISOString() }).eq("id", item.id);
         if (err) throw new Error(err.message);
         setMessage(`已批准並入榜 ${count} 首。`);
+        await onApproved?.();
       } else {
         const { error: err } = await supabase.from("chart_submissions")
           .update({ status: "rejected", reviewed_at: new Date().toISOString() }).eq("id", item.id);
@@ -69,42 +80,60 @@ export default function PendingSubmissions({ supabase }: { supabase: SupabaseCli
   if (!loaded) return null;
 
   return (
-    <section className="admin-card">
-      <h2>榜主交榜審核（待審 {items.length}）</h2>
-      <p className="muted">
-        榜主經「交榜」頁提交嘅名次會先嚟呢度；批准先寫入入榜紀錄正式計分（覆蓋同週同榜舊名次）。
-        如呢度一直空白但榜主話提交失敗，請先喺 Supabase SQL Editor 執行 supabase/chart-submissions.sql。
-      </p>
+    <section className="admin-card" id="admin-pending">
+      <div className="panel-head" style={{ marginBottom: 8 }}>
+        <div>
+          <h2 style={{ margin: 0 }}>
+            榜主交榜審核
+            {" "}
+            <span className={items.length > 0 ? "badge badge-rose" : "badge badge-green"}>
+              待審 {items.length}
+            </span>
+          </h2>
+          <p className="panel-sub">
+            榜主經「交榜」頁提交嘅名次會先嚟呢度；批准後正式寫入並自動更新聯榜分數。
+          </p>
+        </div>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => void load()}>
+          ↻ 重新整理
+        </button>
+      </div>
       {error && <p className="admin-error">{error}</p>}
       {message && <p className="admin-success">{message}</p>}
-      {items.length === 0 && <p className="muted">暫時冇待審提交。</p>}
+      {items.length === 0 && <p className="muted" style={{ marginBottom: 0 }}>目前冇待審提交。</p>}
       {items.map((item) => {
         const chartName = Array.isArray(item.charts) ? item.charts[0]?.name : item.charts?.name;
         return (
-          <div key={item.id} style={{ borderTop: "1px solid var(--border)", padding: "12px 0" }}>
-            <p style={{ margin: "0 0 6px" }}>
-              <strong>{chartName ?? `榜 #${item.chart_id}`}</strong>
-              {" "}{item.year} 年第 {item.week} 週 · 榜主 {item.owner_name}
-              {item.contact ? ` · ${item.contact}` : ""}
-              {" "}<span className="muted">{new Date(item.created_at).toLocaleString("zh-HK")}</span>
-            </p>
-            {item.note && <p className="muted" style={{ margin: "0 0 6px" }}>備註：{item.note}</p>}
-            <ol style={{ margin: "6px 0", paddingLeft: 24 }}>
+          <div key={item.id} style={{ borderTop: "1px solid var(--border)", padding: "14px 0" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+              <div>
+                <strong style={{ fontSize: "1rem" }}>{chartName ?? `榜 #${item.chart_id}`}</strong>
+                {" "}
+                <span className="badge badge-gold">{item.year} 年第 {item.week} 週</span>
+                {" "}
+                <span className="muted">榜主：{item.owner_name}{item.contact ? ` · ${item.contact}` : ""}</span>
+              </div>
+              <span className="muted" style={{ fontSize: "0.82rem" }}>
+                {new Date(item.created_at).toLocaleString("zh-HK")}
+              </span>
+            </div>
+            {item.note && <p className="muted" style={{ margin: "0 0 8px", fontSize: "0.88rem" }}>備註：{item.note}</p>}
+            <ol style={{ margin: "8px 0 12px", paddingLeft: 24, columns: item.entries.length > 10 ? 2 : 1 }}>
               {[...item.entries].sort((a, b) => a.position - b.position).map((r) => (
-                <li key={r.position}>
-                  {r.title} - {r.artist}
+                <li key={r.position} style={{ marginBottom: 2 }}>
+                  <strong>{r.title}</strong> - {r.artist}
                   {r.collaborators ? ` (feat. ${r.collaborators})` : ""}
                   {r.release_year ? ` [${r.release_year}]` : ""}
-                  {r.source === "non-plug" ? "（非派台／自薦）" : ""}
+                  {r.source === "non-plug" ? <span className="badge badge-sky" style={{ marginLeft: 4 }}>自薦</span> : ""}
                 </li>
               ))}
             </ol>
-            <div className="admin-row">
-              <button type="button" disabled={busyId !== null} onClick={() => void review(item, true)}>
-                {busyId === item.id ? "處理中…" : "批准入榜"}
+            <div className="admin-row" style={{ margin: 0 }}>
+              <button type="button" className="btn btn-sm" disabled={busyId !== null} onClick={() => void review(item, true)}>
+                {busyId === item.id ? "處理中…" : "✓ 批准入榜"}
               </button>
-              <button type="button" disabled={busyId !== null} onClick={() => void review(item, false)}>
-                拒絕
+              <button type="button" className="btn btn-danger btn-sm" disabled={busyId !== null} onClick={() => void review(item, false)}>
+                ✕ 拒絕
               </button>
             </div>
           </div>

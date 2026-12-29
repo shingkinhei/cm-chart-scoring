@@ -33,12 +33,13 @@ const ARTIST_TYPES = [
 const MAX_RESULTS = 30;
 
 export default function SongArtistEditor({
-  supabase, artists, songs, onChanged,
+  supabase, artists, songs, onChanged, mode = "all",
 }: {
   supabase: SupabaseClient;
   artists: Artist[];
   songs: Song[];
   onChanged: () => Promise<void> | void;
+  mode?: "all" | "songs" | "artists";
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,6 +47,7 @@ export default function SongArtistEditor({
 
   // ---- song editing ----
   const [songQuery, setSongQuery] = useState("");
+  const [songFilter, setSongFilter] = useState<"search" | "missing-year" | "missing-credits">("search");
   const [songId, setSongId] = useState<number | null>(null);
   const [title, setTitle] = useState("");
   const [primaryName, setPrimaryName] = useState("");
@@ -57,6 +59,7 @@ export default function SongArtistEditor({
 
   // ---- artist editing ----
   const [artistQuery, setArtistQuery] = useState("");
+  const [artistFilter, setArtistFilter] = useState<"search" | "unknown">("search");
   const [artistId, setArtistId] = useState<number | null>(null);
   const [artistName, setArtistName] = useState("");
   const [artistType, setArtistType] = useState<string>("unknown");
@@ -66,24 +69,54 @@ export default function SongArtistEditor({
   const song = songs.find((s) => s.id === songId) ?? null;
   const artist = artists.find((a) => a.id === artistId) ?? null;
 
+  const missingYearCount = useMemo(
+    () => songs.filter((s) => !s.release_year && !s.release_date).length,
+    [songs],
+  );
+  const missingCreditsCount = useMemo(
+    () => songs.filter((s) => !s.composer && !s.lyricist && !s.arranger && !s.producer).length,
+    [songs],
+  );
+  const unknownArtistsCount = useMemo(
+    () => artists.filter((a) => !a.artist_type || a.artist_type === "unknown").length,
+    [artists],
+  );
+
   const songResults = useMemo(() => {
     const needle = normalizeTitle(songQuery);
-    if (!needle) return [];
-    return songs.filter((s) =>
-      normalizeTitle(s.title).includes(needle) ||
-      normalizeTitle(artistNameById.get(s.primary_artist_id) ?? "").includes(needle) ||
-      normalizeTitle(s.collaborators ?? "").includes(needle) ||
-      CREDIT_FIELDS.some(({ key }) =>
-        normalizeTitle(s[key] ?? "").includes(needle)),
-    ).slice(0, MAX_RESULTS);
-  }, [songs, songQuery, artistNameById]);
+    let pool = songs;
+    if (songFilter === "missing-year") {
+      pool = songs.filter((s) => !s.release_year && !s.release_date);
+    } else if (songFilter === "missing-credits") {
+      pool = songs.filter((s) => !s.composer && !s.lyricist && !s.arranger && !s.producer);
+    } else if (!needle) {
+      return [];
+    }
+    const filtered = needle
+      ? pool.filter((s) =>
+          normalizeTitle(s.title).includes(needle) ||
+          normalizeTitle(artistNameById.get(s.primary_artist_id) ?? "").includes(needle) ||
+          normalizeTitle(s.collaborators ?? "").includes(needle) ||
+          CREDIT_FIELDS.some(({ key }) =>
+            normalizeTitle(s[key] ?? "").includes(needle)),
+        )
+      : pool;
+    return filtered.slice(0, MAX_RESULTS);
+  }, [songs, songQuery, songFilter, artistNameById]);
 
   const artistResults = useMemo(() => {
     const needle = normalizeTitle(artistQuery);
-    if (!needle) return [];
-    return artists.filter((a) => normalizeTitle(a.name).includes(needle))
-      .slice(0, MAX_RESULTS);
-  }, [artists, artistQuery]);
+    let pool = artists;
+    if (artistFilter === "unknown") {
+      pool = artists.filter((a) => !a.artist_type || a.artist_type === "unknown");
+    } else if (!needle) {
+      return [];
+    }
+    const filtered = needle
+      ? pool.filter((a) => normalizeTitle(a.name).includes(needle))
+      : pool;
+    return filtered.slice(0, MAX_RESULTS);
+  }, [artists, artistQuery, artistFilter]);
 
   function fail(msg: string) { setError(msg); setMessage(null); }
 
@@ -177,16 +210,12 @@ export default function SongArtistEditor({
       let { error: err } = await supabase.from("songs")
         .update({ ...baseUpdate, ...creditValues }).eq("id", song.id);
       if (err && /composer|lyricist|arranger|producer|column|schema cache/i.test(err.message)) {
-        // Credits columns not created yet (supabase/song-credits.sql):
-        // save the rest and tell the admin, instead of losing the edit.
         creditsSaved = false;
         ({ error: err } = await supabase.from("songs")
           .update(baseUpdate).eq("id", song.id));
       }
       if (err) { fail(`儲存歌曲失敗：${err.message}`); return; }
 
-      // Sync song_artists: primary row + featured rows (half points are
-      // applied at scoring time from role, share stays 1 as elsewhere).
       const featuredIds = featured.map((a) => a.id);
       let deleteQuery = supabase.from("song_artists").delete()
         .eq("song_id", song.id).neq("role", "primary");
@@ -232,7 +261,7 @@ export default function SongArtistEditor({
     const clash = artists.find((a) =>
       a.id !== artist.id && normalizeTitle(a.name) === normalizeTitle(newName));
     if (clash) {
-      fail(`已經有歌手叫「${clash.name}」（#${clash.id}），改名會重複；如要合併兩位歌手，請用設定頁嘅歌手歌曲對應逐首轉移。`);
+      fail(`已經有歌手叫「${clash.name}」（#${clash.id}），改名會重複；如要合併兩位歌手，請用歌手歌曲對應逐首轉移。`);
       return;
     }
     setBusy(true); setError(null); setMessage(null);
@@ -242,8 +271,6 @@ export default function SongArtistEditor({
         .eq("id", artist.id);
       if (err) { fail(`儲存歌手失敗：${err.message}`); return; }
 
-      // Keep legacy collaborators text in sync when the name changes,
-      // so featured credits still match this artist by name.
       if (normalizeTitle(newName) !== normalizeTitle(artist.name)) {
         const affected = songs.filter((s) =>
           splitCollaborators(s.collaborators)
@@ -271,146 +298,236 @@ export default function SongArtistEditor({
 
   return (
     <>
-      <section className="admin-card" id="admin-songs">
-        <h2>歌曲（修改歌曲資料）</h2>
-        <p className="muted">
-          搜尋歌名／主唱／合唱／幕後姓名揀歌，改歌名、主唱、合唱歌手（用「/」分隔多位，
-          冇就留空；新歌手名會自動建立）、推出年份同幕後資料
-          （作曲／作詞／編曲／監製，多人同樣用「/」分隔，幕後統計會平分）。
-          儲存會同步歌手對應表，合唱計半分。公開頁：<Link href="/songs">歌曲列表 →</Link>
-        </p>
-        {error && <p className="admin-error">{error}</p>}
-        {message && <p className="admin-success">{message}</p>}
-        <div className="admin-row">
-          <label>搜尋歌曲
-            <input
-              value={songQuery} placeholder="歌名或歌手名"
-              onChange={(e) => setSongQuery(e.target.value)}
-            />
-          </label>
-          <span className="muted">
-            {songQuery.trim()
-              ? `搵到 ${songResults.length} 首${songResults.length === MAX_RESULTS ? "（只顯示頭 30 首，請收窄搜尋）" : ""}`
-              : `共 ${songs.length} 首歌`}
-          </span>
-        </div>
-        {songResults.length > 0 && (
-          <ul className="admin-chart-list">
-            {songResults.map((s) => (
-              <li key={s.id}>
-                <span>
-                  {s.title}
-                  <span className="muted">
-                    （{artistNameById.get(s.primary_artist_id) ?? "—"}
-                    {s.collaborators ? ` feat. ${s.collaborators}` : ""}
-                    {s.release_year ? `・${s.release_year}` : ""}）
-                  </span>
-                </span>
-                <button type="button" disabled={busy} onClick={() => selectSong(s)}>
-                  {songId === s.id ? "編輯中" : "揀呢首"}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {song && (
-          <div className="admin-row">
-            <label>歌名
-              <input value={title} onChange={(e) => setTitle(e.target.value)} />
-            </label>
-            <label>主唱歌手
-              <input
-                list="song-artist-editor-artists" value={primaryName}
-                onChange={(e) => setPrimaryName(e.target.value)}
-              />
-            </label>
-            <label>合唱歌手（/ 分隔，可留空）
-              <input
-                value={featuredText} placeholder="例如 Serrini / 陳蕾"
-                onChange={(e) => setFeaturedText(e.target.value)}
-              />
-            </label>
-            <label>推出年份
-              <input
-                type="number" min={1900} max={2100} value={releaseYear}
-                placeholder="留空 = 未知" style={{ width: 110 }}
-                onChange={(e) => setReleaseYear(e.target.value)}
-              />
-            </label>
-            {CREDIT_FIELDS.map(({ key, label }) => (
-              <label key={key}>{label}（/ 分隔，可留空）
-                <input
-                  value={credits[key]} placeholder="例如 林家謙 / 陳詠謙"
-                  onChange={(e) => setCredits((c) => ({ ...c, [key]: e.target.value }))}
-                />
-              </label>
-            ))}
-            <button type="button" disabled={busy} onClick={() => void saveSong()}>
-              {busy ? "儲存中…" : "儲存歌曲"}
-            </button>
-            <Link href={`/songs/${song.id}`}>睇歌曲頁 →</Link>
+      {(mode === "all" || mode === "songs") && (
+        <section className="admin-card" id="admin-songs">
+          <div className="panel-head" style={{ marginBottom: 10 }}>
+            <div>
+              <h2 style={{ margin: 0 }}>歌曲資料編輯（歌名／合唱／年份／幕後）</h2>
+              <p className="panel-sub">
+                搜尋揀歌或用下方缺漏篩選快速補齊資料；儲存會自動同步歌手對應表。
+                <Link href="/songs" style={{ marginLeft: 8 }}>歌曲列表 →</Link>
+              </p>
+            </div>
           </div>
-        )}
-        <datalist id="song-artist-editor-artists">
-          {artists.map((a) => <option key={a.id} value={a.name} />)}
-        </datalist>
-      </section>
+          {error && <p className="admin-error">{error}</p>}
+          {message && <p className="admin-success">{message}</p>}
 
-      <section className="admin-card" id="admin-artists">
-        <h2>歌手（修改歌手資料）</h2>
-        <p className="muted">
-          搜尋揀歌手，改名同分類（男／女／組合／合作／未分類）。
-          改名會同步歌曲合唱文字入面嘅舊名。公開頁：<Link href="/artists">歌手列表 →</Link>
-        </p>
-        <div className="admin-row">
-          <label>搜尋歌手
-            <input
-              value={artistQuery} placeholder="歌手名"
-              onChange={(e) => setArtistQuery(e.target.value)}
-            />
-          </label>
-          <span className="muted">
-            {artistQuery.trim()
-              ? `搵到 ${artistResults.length} 位${artistResults.length === MAX_RESULTS ? "（只顯示頭 30 位，請收窄搜尋）" : ""}`
-              : `共 ${artists.length} 位歌手`}
-          </span>
-        </div>
-        {artistResults.length > 0 && (
-          <ul className="admin-chart-list">
-            {artistResults.map((a) => (
-              <li key={a.id}>
-                <span>
-                  {a.name}
-                  <span className="muted">
-                    （{ARTIST_TYPES.find((t) => t.value === (a.artist_type ?? "unknown"))?.label ?? "未分類"}）
-                  </span>
-                </span>
-                <button type="button" disabled={busy} onClick={() => selectArtist(a)}>
-                  {artistId === a.id ? "編輯中" : "揀呢位"}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {artist && (
-          <div className="admin-row">
-            <label>歌手名
-              <input value={artistName} onChange={(e) => setArtistName(e.target.value)} />
-            </label>
-            <label>分類
-              <select value={artistType} onChange={(e) => setArtistType(e.target.value)}>
-                {ARTIST_TYPES.map((t) => (
-                  <option key={t.value} value={t.value}>{t.label}</option>
-                ))}
-              </select>
-            </label>
-            <button type="button" disabled={busy} onClick={() => void saveArtist()}>
-              {busy ? "儲存中…" : "儲存歌手"}
+          <div className="option-pills" style={{ marginBottom: 10 }}>
+            <button
+              type="button"
+              className={`option-pill${songFilter === "search" ? " active" : ""}`}
+              onClick={() => setSongFilter("search")}
+            >
+              關鍵字搜尋（共 {songs.length} 首）
             </button>
-            <Link href={`/artists/${artist.id}`}>睇歌手頁 →</Link>
+            <button
+              type="button"
+              className={`option-pill${songFilter === "missing-year" ? " active" : ""}`}
+              onClick={() => setSongFilter("missing-year")}
+            >
+              缺推出年份（{missingYearCount}）
+            </button>
+            <button
+              type="button"
+              className={`option-pill${songFilter === "missing-credits" ? " active" : ""}`}
+              onClick={() => setSongFilter("missing-credits")}
+            >
+              缺幕後詞曲編監（{missingCreditsCount}）
+            </button>
           </div>
-        )}
-      </section>
+
+          <div className="admin-row">
+            <label style={{ minWidth: 240 }}>
+              搜尋歌曲
+              <input
+                value={songQuery} placeholder="歌名、歌手或幕後姓名"
+                onChange={(e) => setSongQuery(e.target.value)}
+              />
+            </label>
+            <span className="muted">
+              {songFilter !== "search" || songQuery.trim()
+                ? `顯示 ${songResults.length} 首${songResults.length === MAX_RESULTS ? "（頭 30 首，可加關鍵字收窄）" : ""}`
+                : "請輸入關鍵字或按上方篩選缺漏歌曲"}
+            </span>
+          </div>
+
+          {songResults.length > 0 && (
+            <ul className="admin-chart-list" style={{ maxHeight: 320, overflowY: "auto" }}>
+              {songResults.map((s) => (
+                <li key={s.id}>
+                  <span>
+                    <strong>{s.title}</strong>
+                    <span className="muted">
+                      {" "}（{artistNameById.get(s.primary_artist_id) ?? "—"}
+                      {s.collaborators ? ` feat. ${s.collaborators}` : ""}
+                      {s.release_year ? `・${s.release_year}` : "・未填年份"}）
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    className={songId === s.id ? "btn btn-sm" : "btn btn-secondary btn-sm"}
+                    disabled={busy}
+                    onClick={() => selectSong(s)}
+                  >
+                    {songId === s.id ? "編輯中" : "編輯"}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {song && (
+            <div className="panel" style={{ marginTop: 14, background: "var(--bg-elevated)" }}>
+              <div className="panel-head" style={{ marginBottom: 10 }}>
+                <h3 style={{ margin: 0 }}>正在編輯：{song.title}</h3>
+                <Link href={`/songs/${song.id}`} className="btn btn-ghost btn-sm">睇公開歌曲頁 →</Link>
+              </div>
+              <div className="admin-row" style={{ marginTop: 0 }}>
+                <label>歌名
+                  <input value={title} onChange={(e) => setTitle(e.target.value)} />
+                </label>
+                <label>主唱歌手
+                  <input
+                    list="song-artist-editor-artists" value={primaryName}
+                    onChange={(e) => setPrimaryName(e.target.value)}
+                  />
+                </label>
+                <label>合唱歌手（/ 分隔，可留空）
+                  <input
+                    value={featuredText} placeholder="例如 Serrini / 陳蕾"
+                    onChange={(e) => setFeaturedText(e.target.value)}
+                  />
+                </label>
+                <label>推出年份
+                  <input
+                    type="number" min={1900} max={2100} value={releaseYear}
+                    placeholder="留空 = 未知" style={{ width: 110 }}
+                    onChange={(e) => setReleaseYear(e.target.value)}
+                  />
+                </label>
+              </div>
+              <div className="admin-row">
+                {CREDIT_FIELDS.map(({ key, label }) => (
+                  <label key={key}>{label}（/ 分隔）
+                    <input
+                      value={credits[key]} placeholder="例如 林家謙 / 陳詠謙"
+                      onChange={(e) => setCredits((c) => ({ ...c, [key]: e.target.value }))}
+                    />
+                  </label>
+                ))}
+              </div>
+              <div className="admin-row" style={{ marginBottom: 0 }}>
+                <button type="button" disabled={busy} onClick={() => void saveSong()}>
+                  {busy ? "儲存中…" : "✓ 儲存歌曲資料"}
+                </button>
+                <button type="button" className="btn btn-ghost" onClick={() => setSongId(null)}>
+                  收起編輯
+                </button>
+              </div>
+            </div>
+          )}
+
+          <datalist id="song-artist-editor-artists">
+            {artists.map((a) => <option key={a.id} value={a.name} />)}
+          </datalist>
+        </section>
+      )}
+
+      {(mode === "all" || mode === "artists") && (
+        <section className="admin-card" id="admin-artists">
+          <div className="panel-head" style={{ marginBottom: 10 }}>
+            <div>
+              <h2 style={{ margin: 0 }}>歌手資料編輯（改名／分類）</h2>
+              <p className="panel-sub">
+                改名會同步歌曲合唱文字入面嘅舊名。
+                <Link href="/artists" style={{ marginLeft: 8 }}>歌手列表 →</Link>
+              </p>
+            </div>
+          </div>
+          {mode === "artists" && error && <p className="admin-error">{error}</p>}
+          {mode === "artists" && message && <p className="admin-success">{message}</p>}
+
+          <div className="option-pills" style={{ marginBottom: 10 }}>
+            <button
+              type="button"
+              className={`option-pill${artistFilter === "search" ? " active" : ""}`}
+              onClick={() => setArtistFilter("search")}
+            >
+              搜尋全部歌手（{artists.length}）
+            </button>
+            <button
+              type="button"
+              className={`option-pill${artistFilter === "unknown" ? " active" : ""}`}
+              onClick={() => setArtistFilter("unknown")}
+            >
+              只睇未分類歌手（{unknownArtistsCount}）
+            </button>
+          </div>
+
+          <div className="admin-row">
+            <label style={{ minWidth: 220 }}>
+              搜尋歌手
+              <input
+                value={artistQuery} placeholder="歌手名"
+                onChange={(e) => setArtistQuery(e.target.value)}
+              />
+            </label>
+            <span className="muted">
+              {artistFilter !== "search" || artistQuery.trim()
+                ? `顯示 ${artistResults.length} 位${artistResults.length === MAX_RESULTS ? "（頭 30 位）" : ""}`
+                : "請輸入關鍵字或撳「只睇未分類歌手」"}
+            </span>
+          </div>
+
+          {artistResults.length > 0 && (
+            <ul className="admin-chart-list" style={{ maxHeight: 300, overflowY: "auto" }}>
+              {artistResults.map((a) => (
+                <li key={a.id}>
+                  <span>
+                    <strong>{a.name}</strong>
+                    {" "}
+                    <span className="tag">
+                      {ARTIST_TYPES.find((t) => t.value === (a.artist_type ?? "unknown"))?.label ?? "未分類"}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    className={artistId === a.id ? "btn btn-sm" : "btn btn-secondary btn-sm"}
+                    disabled={busy}
+                    onClick={() => selectArtist(a)}
+                  >
+                    {artistId === a.id ? "編輯中" : "編輯"}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {artist && (
+            <div className="panel" style={{ marginTop: 14, background: "var(--bg-elevated)" }}>
+              <div className="panel-head" style={{ marginBottom: 10 }}>
+                <h3 style={{ margin: 0 }}>正在編輯歌手：{artist.name}</h3>
+                <Link href={`/artists/${artist.id}`} className="btn btn-ghost btn-sm">睇歌手頁 →</Link>
+              </div>
+              <div className="admin-row" style={{ margin: 0 }}>
+                <label>歌手名
+                  <input value={artistName} onChange={(e) => setArtistName(e.target.value)} />
+                </label>
+                <label>分類
+                  <select value={artistType} onChange={(e) => setArtistType(e.target.value)}>
+                    {ARTIST_TYPES.map((t) => (
+                      <option key={t.value} value={t.value}>{t.label}</option>
+                    ))}
+                  </select>
+                </label>
+                <button type="button" disabled={busy} onClick={() => void saveArtist()}>
+                  {busy ? "儲存中…" : "✓ 儲存歌手"}
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
     </>
   );
 }

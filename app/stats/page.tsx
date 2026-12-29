@@ -183,30 +183,91 @@ async function StatsContent({ sp }: { sp: StatsSearchParams }) {
       )}
       {result.status === "ok" && (
         <>
-          <StatsControls
-            period={result.period} year={result.year} quarter={result.quarter}
-            fromWeek={result.fromWeek} toWeek={result.toWeek}
-            chartId={result.chart?.id} years={result.years}
-            weeks={result.weeks} charts={result.charts}
-            owners={result.ownerRows.map((o) => o.owner)}
-            owner={result.selectedOwner?.owner}
-          />
-          <h2>
-            {result.periodLabel}
-            {result.chart ? `・${result.chart.name}` : "・全部榜（聯榜）"}
-          </h2>
-          <p className="muted">
-            涵蓋 {result.includedWeeks.length} 週
-            {result.includedWeeks.length > 0 && (
-              <>（第 {Math.min(...result.includedWeeks.map((w) => w.week))}
-              –{Math.max(...result.includedWeeks.map((w) => w.week))} 週）</>
+          <div className="panel" style={{ marginBottom: 18 }}>
+            <StatsControls
+              period={result.period} year={result.year} quarter={result.quarter}
+              fromWeek={result.fromWeek} toWeek={result.toWeek}
+              chartId={result.chart?.id} years={result.years}
+              weeks={result.weeks} charts={result.charts}
+              owners={result.ownerRows.map((o) => o.owner)}
+              owner={result.selectedOwner?.owner}
+            />
+          </div>
+
+          <div className="panel-head" style={{ marginBottom: 8 }}>
+            <div>
+              <h2 style={{ margin: 0 }}>
+                {result.periodLabel}
+                {result.chart ? `・${result.chart.name}` : "・全部榜（聯榜）"}
+              </h2>
+              <p className="panel-sub">
+                涵蓋 {result.includedWeeks.length} 週
+                {result.includedWeeks.length > 0 && (
+                  <>（第 {Math.min(...result.includedWeeks.map((w) => w.week))}
+                  –{Math.max(...result.includedWeeks.map((w) => w.week))} 週）</>
+                )}
+                {result.chart
+                  ? " · 個別榜名次計分（頭 10 位 12–3 分）"
+                  : " · 官方頒獎禮計法（每週聯榜 Top 10 累計）"}
+              </p>
+            </div>
+            {!result.chart && (
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <Link
+                  href={`/social?mode=stats-songs&year=${result.year}&period=${result.period === "quarter" ? "quarter" : "year"}&quarter=${result.quarter}`}
+                  className="btn btn-sm"
+                >
+                  📣 出歌曲 Top 10 圖
+                </Link>
+                <Link
+                  href={`/social?mode=stats-artists&year=${result.year}&period=${result.period === "quarter" ? "quarter" : "year"}&quarter=${result.quarter}`}
+                  className="btn btn-secondary btn-sm"
+                >
+                  🎤 出歌手 Top 10 圖
+                </Link>
+              </div>
             )}
-            ，共 {result.songRows.length} 首歌、{result.artistRows.length} 位歌手，
-            總分 {result.totalPoints}。
-            {result.chart
-              ? "個別榜以該榜名次計分（頭 10 位 12–3 分），冠軍週數即該榜冠軍週數，最高名次即該榜最高位置。"
-              : "全部榜只計每週聯榜Top10週數分數（官方頒獎禮計法），冠軍週數即聯榜冠軍週數，上榜週數即入聯榜頭十週數，最高名次即聯榜最高名次。"}
-          </p>
+          </div>
+
+          {result.songRows.length > 0 && (
+            <section className="kpi-grid">
+              <div className="kpi-card kpi-highlight">
+                <div className="kpi-label"><span>領先歌曲</span><span className="badge badge-gold">#1</span></div>
+                <div className="kpi-value">
+                  <Link href={`/songs/${result.songRows[0].songId}`}>{result.songRows[0].title}</Link>
+                </div>
+                <div className="kpi-sub">
+                  {result.songRows[0].artist} · {result.songRows[0].totalPoints} 分（{result.songRows[0].champions} 週冠軍）
+                </div>
+              </div>
+              <div className="kpi-card">
+                <div className="kpi-label"><span>領先歌手</span><span className="badge badge-sky">#1</span></div>
+                <div className="kpi-value">
+                  {result.artistRows[0]
+                    ? <Link href={`/artists/${result.artistRows[0].artistId}`}>{result.artistRows[0].name}</Link>
+                    : "—"}
+                </div>
+                <div className="kpi-sub">
+                  {result.artistRows[0]
+                    ? `${formatPoints(result.artistRows[0].totalPoints)} 分 · ${result.artistRows[0].songCount} 首歌`
+                    : "無資料"}
+                </div>
+              </div>
+              <div className="kpi-card">
+                <div className="kpi-label"><span>計分歌曲 / 歌手</span><span className="badge">涵蓋 {result.includedWeeks.length} 週</span></div>
+                <div className="kpi-value">{result.songRows.length} 首 / {result.artistRows.length} 位</div>
+                <div className="kpi-sub">期間累計總分 {result.totalPoints}</div>
+              </div>
+              <div className="kpi-card">
+                <div className="kpi-label"><span>活躍榜主</span><span className="badge badge-green">榜主分析</span></div>
+                <div className="kpi-value">{result.ownerRows.length} 位榜主</div>
+                <div className="kpi-sub">
+                  幕後資料已補齊：{result.creditedSongCount} / {result.songRows.length} 首
+                </div>
+              </div>
+            </section>
+          )}
+
           <StatsSectionToolbar />
           {result.songRows.length === 0 ? (
             <div className="notice"><p>呢段期間暫時未有計分資料。</p></div>
@@ -311,16 +372,14 @@ export default async function StatsPage({
   const sp = await searchParams;
   return (
     <main>
-      <h2>統計</h2>
-      <p className="muted">
-        按季、按年或指定週範圍統計聯榜分數，亦可只睇個別會員榜。
-        季度以週數劃分（Q1 第 1–13 週、Q2 第 14–26 週、Q3 第 27–39 週、Q4 第 40–53 週）。
-        歌手總分跟官方頒獎禮計法：主唱全分、合唱半分（總分可有 .5），主唱分／合唱分分開列。
-        全年計法：只計每週聯榜Top10週數分數（官方頒獎禮計法）——
-        歌曲嗰週聯榜排頭十先計嗰週分數，季／週範圍同歌手總分同一計法；
-        冠軍週數即聯榜冠軍週數，上榜週數即入聯榜頭十週數。
-        個別會員榜統計不受影響，仍以該榜名次計分。
-      </p>
+      <div className="page-head">
+        <div>
+          <h1 className="page-head-title">走勢與年度統計</h1>
+          <p className="page-head-sub">
+            按季、按年或指定週範圍分析歌曲、歌手（主唱全分／合唱半分）、幕後詞曲編監及榜主走勢。
+          </p>
+        </div>
+      </div>
       {/* Keyed by params so changing period/year/chart re-shows the skeleton
           while the new stats are fetched. */}
       <Suspense key={JSON.stringify(sp)} fallback={<StatsLoading />}>

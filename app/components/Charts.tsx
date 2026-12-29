@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { WeeklyTrend } from "@/lib/supabase";
 
 export const SERIES_COLORS = [
-  "#f5c451", "#ff7a9e", "#6ecbff", "#7ee2a0", "#c792ea", "#ffb86b",
+  "#f2b84b", "#5cb8ff", "#3cd089", "#f26b7a", "#fb923c", "#2dd4bf",
 ];
 
 /** Horizontal bar chart (CSS). Items should already be sorted desc. */
@@ -26,15 +26,18 @@ export function BarChart({
               {item.href
                 ? <Link href={item.href}>{item.label}</Link>
                 : item.label}
-              {item.sub && <span className="muted"> {item.sub}</span>}
+              {item.sub && <span className="muted"> · {item.sub}</span>}
             </span>
             <span className="viz-bar-track">
               <span className="viz-bar-fill" style={{
-                width: `${Math.max((item.value / max) * 100, 1.5)}%`,
+                width: `${Math.max((item.value / max) * 100, 2)}%`,
                 background: SERIES_COLORS[i % SERIES_COLORS.length],
               }} />
             </span>
-            <span className="viz-bar-value">{Number.isInteger(item.value) ? item.value : item.value.toFixed(1)}</span>
+            <span className="viz-bar-value">
+              {Number.isInteger(item.value) ? item.value : item.value.toFixed(1)}
+              {unit === "%" ? "%" : ""}
+            </span>
           </div>
         ))}
       </div>
@@ -60,7 +63,7 @@ export function LineChart({
 }) {
   const all = series.flatMap((s) => s.values.filter((v): v is number => v !== null));
   if (all.length === 0 || xLabels.length === 0) return null;
-  const W = 720, H = 300, L = 46, R = 14, T = 14, B = 34;
+  const W = 760, H = 290, L = 46, R = 18, T = 16, B = 34;
   const iw = W - L - R, ih = H - T - B;
   let min = invert ? 1 : 0;
   let max = Math.max(...all);
@@ -87,7 +90,7 @@ export function LineChart({
         {ticks.map((t) => (
           <g key={t}>
             <line x1={L} x2={W - R} y1={y(t)} y2={y(t)} className="viz-grid" />
-            <text x={L - 6} y={y(t) + 4} textAnchor="end" className="viz-axis">
+            <text x={L - 8} y={y(t) + 4} textAnchor="end" className="viz-axis">
               {invert ? `#${t}` : t}
             </text>
           </g>
@@ -105,11 +108,11 @@ export function LineChart({
             <g key={s.name}>
               {pts.includes(" ") && (
                 <polyline points={pts} fill="none" stroke={s.color}
-                  strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+                  strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round" />
               )}
               {s.values.map((v, i) => v !== null && (
                 <circle key={i} cx={x(i)} cy={y(v)} r="4" fill={s.color}
-                  stroke="#0f1220" strokeWidth="1.5">
+                  stroke="#0a0d13" strokeWidth="1.6">
                   <title>{`${s.name}・${xLabels[i]}：${invert ? `第 ${v} 位` : `${v}${yUnit}`}`}</title>
                 </circle>
               ))}
