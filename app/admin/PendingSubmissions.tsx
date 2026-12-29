@@ -95,6 +95,7 @@ export default function PendingSubmissions({ supabase }: { supabase: SupabaseCli
                   {r.title} - {r.artist}
                   {r.collaborators ? ` (feat. ${r.collaborators})` : ""}
                   {r.release_year ? ` [${r.release_year}]` : ""}
+                  {r.source === "non-plug" ? "（非派台／自薦）" : ""}
                 </li>
               ))}
             </ol>

@@ -6,6 +6,10 @@ export type SubmitRow = {
   artist: string;
   collaborators: string;
   release_year: number | null;
+  /** Candidate song id when picked from the dropdown; null for free text. */
+  song_id?: number | null;
+  /** "plug" = 候選派台歌曲；"non-plug" = 非派台／自薦自由填寫。 */
+  source?: "plug" | "non-plug";
 };
 
 export function normalizeName(value: string): string {
