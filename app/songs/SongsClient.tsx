@@ -3,6 +3,12 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ARTIST_TYPE_LABEL, splitCollaborators, type CreditRole, type SongSummary } from "@/lib/supabase";
 import { compareEnThenStroke } from "@/lib/sort";
+import {
+  SortTh,
+  compareNullableNumber,
+  compareNullableText,
+  useTableSort,
+} from "@/app/components/TableSort";
 
 const CREDIT_ROLE_OPTIONS: { value: "all" | CreditRole; label: string }[] = [
   { value: "all", label: "全部幕後（詞/曲/編/監）" },
@@ -12,6 +18,22 @@ const CREDIT_ROLE_OPTIONS: { value: "all" | CreditRole; label: string }[] = [
   { value: "producer", label: "監製（監）" },
 ];
 
+type SongSortKey =
+  | "title"
+  | "artist"
+  | "collaborators"
+  | "lyricist"
+  | "composer"
+  | "arranger"
+  | "producer"
+  | "artistType"
+  | "cumulativePoints"
+  | "champions"
+  | "weeksCharted"
+  | "bestRank"
+  | "releaseYear"
+  | "language";
+
 export default function SongsClient({ songs, years, artists }: { songs: SongSummary[]; years: number[]; artists: string[] }) {
   const [q, setQ] = useState("");
   const [year, setYear] = useState("");
@@ -19,15 +41,14 @@ export default function SongsClient({ songs, years, artists }: { songs: SongSumm
   const [type, setType] = useState("");
   const [creditRole, setCreditRole] = useState<"all" | CreditRole>("all");
   const [creditName, setCreditName] = useState("");
-  const [sort, setSort] = useState<"points" | "title" | "release">("points");
   const [language, setLanguage] = useState("");
+  const { sortKey, sortDir, toggleSort, setSort } = useTableSort<SongSortKey>("cumulativePoints", "desc");
 
   const sortedArtists = useMemo(
     () => [...artists].sort((a, b) => compareEnThenStroke(a, b)),
     [artists],
   );
 
-  // Collect all unique credited names for autocomplete (sorted English A-Z -> Chinese strokes)
   const creditSuggestions = useMemo(() => {
     const map = new Map<string, string>();
     const roles: CreditRole[] =
@@ -73,16 +94,59 @@ export default function SongsClient({ songs, years, artists }: { songs: SongSumm
       if (type && s.artistType !== type) return false;
       return true;
     });
-    return filtered.sort((a, b) =>
-      sort === "title"
-        ? compareEnThenStroke(a.title, b.title)
-        : sort === "release"
-          ? (b.releaseYear ?? 0) - (a.releaseYear ?? 0) ||
-            (b.releaseDate ?? "").localeCompare(a.releaseDate ?? "") ||
-            compareEnThenStroke(a.title, b.title)
-          : b.cumulativePoints - a.cumulativePoints || compareEnThenStroke(a.title, b.title),
-    );
-  }, [songs, q, year, artist, type, creditRole, creditName, sort, language]);
+
+    return [...filtered].sort((a, b) => {
+      let cmp = 0;
+      switch (sortKey) {
+        case "title":
+          cmp = compareNullableText(a.title, b.title, sortDir);
+          break;
+        case "artist":
+          cmp = compareNullableText(a.artist, b.artist, sortDir);
+          break;
+        case "collaborators":
+          cmp = compareNullableText(a.collaborators, b.collaborators, sortDir);
+          break;
+        case "lyricist":
+          cmp = compareNullableText(a.lyricist, b.lyricist, sortDir);
+          break;
+        case "composer":
+          cmp = compareNullableText(a.composer, b.composer, sortDir);
+          break;
+        case "arranger":
+          cmp = compareNullableText(a.arranger, b.arranger, sortDir);
+          break;
+        case "producer":
+          cmp = compareNullableText(a.producer, b.producer, sortDir);
+          break;
+        case "artistType":
+          cmp = compareNullableText(ARTIST_TYPE_LABEL[a.artistType], ARTIST_TYPE_LABEL[b.artistType], sortDir);
+          break;
+        case "champions":
+          cmp = compareNullableNumber(a.champions, b.champions, sortDir);
+          break;
+        case "weeksCharted":
+          cmp = compareNullableNumber(a.weeksCharted, b.weeksCharted, sortDir);
+          break;
+        case "bestRank":
+          cmp = compareNullableNumber(a.bestRank, b.bestRank, sortDir);
+          break;
+        case "releaseYear":
+          cmp =
+            compareNullableNumber(a.releaseYear, b.releaseYear, sortDir) ||
+            compareNullableText(a.releaseDate, b.releaseDate, sortDir);
+          break;
+        case "language":
+          cmp = compareNullableText(a.language, b.language, sortDir);
+          break;
+        case "cumulativePoints":
+        default:
+          cmp = compareNullableNumber(a.cumulativePoints, b.cumulativePoints, sortDir);
+          break;
+      }
+      return cmp || b.cumulativePoints - a.cumulativePoints || compareEnThenStroke(a.title, b.title);
+    });
+  }, [songs, q, year, artist, type, creditRole, creditName, sortKey, sortDir, language]);
 
   return (
     <>
@@ -134,11 +198,18 @@ export default function SongsClient({ songs, years, artists }: { songs: SongSumm
               {[...new Set(songs.map((s) => s.language).filter(Boolean))].sort().map((l) => <option key={l} value={l as string}>{l}</option>)}
             </select>
           </label>
-          <label>排序
-            <select value={sort} onChange={(e) => setSort(e.target.value as "points" | "title" | "release")}>
-              <option value="points">累計分數</option>
+          <label>快速排序
+            <select
+              value={sortKey === "title" || sortKey === "releaseYear" || sortKey === "bestRank" ? sortKey : "cumulativePoints"}
+              onChange={(e) => {
+                const v = e.target.value as SongSortKey;
+                setSort(v, v === "title" || v === "bestRank" ? "asc" : "desc");
+              }}
+            >
+              <option value="cumulativePoints">累計分數</option>
               <option value="title">歌名（英→筆劃）</option>
-              <option value="release">派台日期</option>
+              <option value="releaseYear">推出年份</option>
+              <option value="bestRank">最佳名次</option>
             </select>
           </label>
         </div>
@@ -146,7 +217,7 @@ export default function SongsClient({ songs, years, artists }: { songs: SongSumm
           {creditSuggestions.map((name) => <option key={name} value={name} />)}
         </datalist>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-          <p className="muted" style={{ margin: 0 }}>共 {rows.length} 首</p>
+          <p className="muted" style={{ margin: 0 }}>共 {rows.length} 首（點擊表頭箭嘴可按任何欄位升降序排列）</p>
           {(q || year || artist || type || creditName || language) && (
             <button
               type="button"
@@ -168,20 +239,20 @@ export default function SongsClient({ songs, years, artists }: { songs: SongSumm
         <div className="table-wrap">
           <table className="chart">
             <thead><tr>
-              <th>歌曲</th>
-              <th>主唱</th>
-              <th className="hide-sm">合唱</th>
-              <th className="hide-sm">作詞</th>
-              <th className="hide-sm">作曲</th>
-              <th className="hide-sm">編曲</th>
-              <th className="hide-sm">監製</th>
-              <th>分類</th>
-              <th className="num">累計分</th>
-              <th className="num hide-sm">冠軍</th>
-              <th className="num hide-sm">上榜週數</th>
-              <th className="num">最佳名次</th>
-              <th className="num hide-sm">推出年份</th>
-              <th className="hide-sm">語言</th>
+              <SortTh label="歌曲" colKey="title" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="asc" />
+              <SortTh label="主唱" colKey="artist" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="asc" />
+              <SortTh label="合唱" colKey="collaborators" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="asc" className="hide-sm" />
+              <SortTh label="作詞" colKey="lyricist" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="asc" className="hide-sm" />
+              <SortTh label="作曲" colKey="composer" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="asc" className="hide-sm" />
+              <SortTh label="編曲" colKey="arranger" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="asc" className="hide-sm" />
+              <SortTh label="監製" colKey="producer" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="asc" className="hide-sm" />
+              <SortTh label="分類" colKey="artistType" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="asc" />
+              <SortTh label="累計分" colKey="cumulativePoints" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="desc" align="right" />
+              <SortTh label="冠軍" colKey="champions" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="desc" align="right" className="hide-sm" />
+              <SortTh label="上榜週數" colKey="weeksCharted" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="desc" align="right" className="hide-sm" />
+              <SortTh label="最佳名次" colKey="bestRank" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="asc" align="right" />
+              <SortTh label="推出年份" colKey="releaseYear" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="desc" align="right" className="hide-sm" />
+              <SortTh label="語言" colKey="language" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="asc" className="hide-sm" />
             </tr></thead>
             <tbody>
               {rows.map((s) => (

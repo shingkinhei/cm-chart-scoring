@@ -1,12 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   formatPoints,
   type CreditRole,
   type StatsCreditRow,
 } from "@/lib/supabase";
 import { BarChart } from "@/app/components/Charts";
+import {
+  SortTh,
+  compareNullableNumber,
+  compareNullableText,
+  useTableSort,
+} from "@/app/components/TableSort";
 
 const ROLE_TABS: { key: CreditRole; short: string; label: string; awardLabel: string }[] = [
   { key: "lyricist", short: "填詞", label: "填詞", awardLabel: "作詞人" },
@@ -16,8 +22,36 @@ const ROLE_TABS: { key: CreditRole; short: string; label: string; awardLabel: st
 ];
 
 type CreditTabKey = CreditRole | "all";
+type CreditSortKey = "name" | "totalPoints" | "songCount" | "champions" | "topSong";
 
 function RoleTable({ rows, limit = 30 }: { rows: StatsCreditRow[]; limit?: number }) {
+  const { sortKey, sortDir, toggleSort } = useTableSort<CreditSortKey>("totalPoints", "desc");
+
+  const sorted = useMemo(() => {
+    return [...rows].sort((a, b) => {
+      let cmp = 0;
+      switch (sortKey) {
+        case "name":
+          cmp = compareNullableText(a.name, b.name, sortDir);
+          break;
+        case "songCount":
+          cmp = compareNullableNumber(a.songCount, b.songCount, sortDir);
+          break;
+        case "champions":
+          cmp = compareNullableNumber(a.champions, b.champions, sortDir);
+          break;
+        case "topSong":
+          cmp = compareNullableText(a.topSong, b.topSong, sortDir);
+          break;
+        case "totalPoints":
+        default:
+          cmp = compareNullableNumber(a.totalPoints, b.totalPoints, sortDir);
+          break;
+      }
+      return cmp || b.totalPoints - a.totalPoints || compareNullableText(a.name, b.name, "asc");
+    });
+  }, [rows, sortKey, sortDir]);
+
   if (!rows.length) return <p className="muted">呢段期間未有已填寫嘅幕後資料。</p>;
   return (
     <div className="table-wrap">
@@ -25,15 +59,15 @@ function RoleTable({ rows, limit = 30 }: { rows: StatsCreditRow[]; limit?: numbe
         <thead>
           <tr>
             <th className="num">名次</th>
-            <th>姓名</th>
-            <th className="num">總分</th>
-            <th className="num">歌曲數</th>
-            <th className="num hide-sm">冠軍週數</th>
-            <th className="hide-sm">最高分歌曲</th>
+            <SortTh label="姓名" colKey="name" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="asc" />
+            <SortTh label="總分" colKey="totalPoints" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="desc" align="right" />
+            <SortTh label="歌曲數" colKey="songCount" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="desc" align="right" />
+            <SortTh label="冠軍週數" colKey="champions" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="desc" align="right" className="hide-sm" />
+            <SortTh label="最高分歌曲" colKey="topSong" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="asc" className="hide-sm" />
           </tr>
         </thead>
         <tbody>
-          {rows.slice(0, limit).map((r, i) => (
+          {sorted.slice(0, limit).map((r, i) => (
             <tr key={r.name} className={i === 0 ? "champion top10" : i < 3 ? "top10" : ""}>
               <td className="num rank">{i + 1}</td>
               <td className="song-title">{r.name}</td>

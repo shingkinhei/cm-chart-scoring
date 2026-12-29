@@ -3,7 +3,12 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ARTIST_TYPE_LABEL, formatPoints, type ArtistSummary, type ArtistType } from "@/lib/supabase";
-import { compareEnThenStroke } from "@/lib/sort";
+import {
+  SortTh,
+  compareNullableNumber,
+  compareNullableText,
+  useTableSort,
+} from "@/app/components/TableSort";
 
 const TYPE_OPTIONS: { value: ArtistType | "all"; label: string }[] = [
   { value: "all", label: "全部" },
@@ -14,11 +19,23 @@ const TYPE_OPTIONS: { value: ArtistType | "all"; label: string }[] = [
   { value: "unknown", label: "未分類" },
 ];
 
+type ArtistSortKey =
+  | "name"
+  | "artistType"
+  | "debutYear"
+  | "leadCount"
+  | "featuredCount"
+  | "songCount"
+  | "bestRank"
+  | "leadPoints"
+  | "featuredPoints"
+  | "totalPoints";
+
 export default function ArtistsClient({ artists }: { artists: ArtistSummary[] }) {
   const [type, setType] = useState<ArtistType | "all">("all");
   const [debutYear, setDebutYear] = useState<string>("all");
-  const [sort, setSort] = useState<"points" | "songs" | "name">("points");
   const [query, setQuery] = useState("");
+  const { sortKey, sortDir, toggleSort, setSort } = useTableSort<ArtistSortKey>("totalPoints", "desc");
 
   const debutYears = useMemo(
     () =>
@@ -37,14 +54,44 @@ export default function ArtistsClient({ artists }: { artists: ArtistSummary[] })
           (debutYear === "none" ? a.debutYear === null : a.debutYear === Number(debutYear))) &&
         (!needle || a.name.toLowerCase().includes(needle)),
     );
-    return [...list].sort((a, b) =>
-      sort === "name"
-        ? compareEnThenStroke(a.name, b.name)
-        : sort === "songs"
-          ? b.songCount - a.songCount || b.totalPoints - a.totalPoints || compareEnThenStroke(a.name, b.name)
-          : b.totalPoints - a.totalPoints || b.songCount - a.songCount || compareEnThenStroke(a.name, b.name),
-    );
-  }, [artists, type, debutYear, sort, query]);
+    return [...list].sort((a, b) => {
+      let cmp = 0;
+      switch (sortKey) {
+        case "name":
+          cmp = compareNullableText(a.name, b.name, sortDir);
+          break;
+        case "artistType":
+          cmp = compareNullableText(ARTIST_TYPE_LABEL[a.artistType], ARTIST_TYPE_LABEL[b.artistType], sortDir);
+          break;
+        case "debutYear":
+          cmp = compareNullableNumber(a.debutYear, b.debutYear, sortDir);
+          break;
+        case "leadCount":
+          cmp = compareNullableNumber(a.leadCount, b.leadCount, sortDir);
+          break;
+        case "featuredCount":
+          cmp = compareNullableNumber(a.featuredCount, b.featuredCount, sortDir);
+          break;
+        case "songCount":
+          cmp = compareNullableNumber(a.songCount, b.songCount, sortDir);
+          break;
+        case "bestRank":
+          cmp = compareNullableNumber(a.bestRank, b.bestRank, sortDir);
+          break;
+        case "leadPoints":
+          cmp = compareNullableNumber(a.leadPoints, b.leadPoints, sortDir);
+          break;
+        case "featuredPoints":
+          cmp = compareNullableNumber(a.featuredPoints, b.featuredPoints, sortDir);
+          break;
+        case "totalPoints":
+        default:
+          cmp = compareNullableNumber(a.totalPoints, b.totalPoints, sortDir);
+          break;
+      }
+      return cmp || b.totalPoints - a.totalPoints || compareNullableText(a.name, b.name, "asc");
+    });
+  }, [artists, type, debutYear, sortKey, sortDir, query]);
 
   return (
     <>
@@ -82,16 +129,23 @@ export default function ArtistsClient({ artists }: { artists: ArtistSummary[] })
             </select>
           </label>
           <label>
-            排序
-            <select value={sort} onChange={(e) => setSort(e.target.value as "points" | "songs" | "name")}>
-              <option value="points">累積分數</option>
-              <option value="songs">歌曲總數</option>
+            快速排序
+            <select
+              value={sortKey === "songCount" || sortKey === "name" || sortKey === "debutYear" ? sortKey : "totalPoints"}
+              onChange={(e) => {
+                const v = e.target.value as ArtistSortKey;
+                setSort(v, v === "name" ? "asc" : "desc");
+              }}
+            >
+              <option value="totalPoints">累積分數</option>
+              <option value="songCount">歌曲總數</option>
+              <option value="debutYear">出道年份</option>
               <option value="name">歌手名（英→筆劃）</option>
             </select>
           </label>
         </div>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-          <span className="muted">顯示 {filtered.length} 位歌手</span>
+          <span className="muted">顯示 {filtered.length} 位歌手（點擊表頭箭嘴可按任何欄位升降序排列）</span>
           {(type !== "all" || debutYear !== "all" || query) && (
             <button
               type="button"
@@ -112,21 +166,21 @@ export default function ArtistsClient({ artists }: { artists: ArtistSummary[] })
             <thead>
               <tr>
                 <th className="num">名次</th>
-                <th>歌手</th>
-                <th>分類</th>
-                <th className="num hide-sm">出道年份</th>
-                <th className="num">主唱歌曲</th>
-                <th className="num">合唱歌曲</th>
-                <th className="num">歌曲總數</th>
-                <th className="num hide-sm">聯榜最高名次</th>
-                <th className="num hide-sm">主唱分</th>
-                <th className="num hide-sm">合唱分（半分）</th>
-                <th className="num">累積分數</th>
+                <SortTh label="歌手" colKey="name" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="asc" />
+                <SortTh label="分類" colKey="artistType" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="asc" />
+                <SortTh label="出道年份" colKey="debutYear" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="desc" align="right" className="hide-sm" />
+                <SortTh label="主唱歌曲" colKey="leadCount" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="desc" align="right" />
+                <SortTh label="合唱歌曲" colKey="featuredCount" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="desc" align="right" />
+                <SortTh label="歌曲總數" colKey="songCount" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="desc" align="right" />
+                <SortTh label="聯榜最高名次" colKey="bestRank" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="asc" align="right" className="hide-sm" />
+                <SortTh label="主唱分" colKey="leadPoints" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="desc" align="right" className="hide-sm" />
+                <SortTh label="合唱分（半分）" colKey="featuredPoints" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="desc" align="right" className="hide-sm" />
+                <SortTh label="累積分數" colKey="totalPoints" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="desc" align="right" />
               </tr>
             </thead>
             <tbody>
               {filtered.map((a, idx) => (
-                <tr key={a.id} className={idx === 0 && sort === "points" && a.totalPoints > 0 ? "champion top10" : ""}>
+                <tr key={a.id} className={idx === 0 && sortKey === "totalPoints" && sortDir === "desc" && a.totalPoints > 0 ? "champion top10" : ""}>
                   <td className="num muted">{idx + 1}</td>
                   <td className="song-title">
                     <Link href={`/artists/${a.id}`}>{a.name}</Link>

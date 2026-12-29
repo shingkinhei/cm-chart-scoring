@@ -2,12 +2,13 @@ import { Suspense } from "react";
 import Link from "next/link";
 import {
   getPeriodStats, formatPoints,
-  type StatsSongRow, type OwnerStatsRow,
+  type OwnerStatsRow,
 } from "@/lib/supabase";
 import StatsControls from "./StatsControls";
 import StatsLoading from "./StatsLoading";
 import ArtistStatsSection from "./ArtistStatsSection";
 import CreditStatsSection from "./CreditStatsSection";
+import { SortableOwnerTable, SortableSongStatsTable } from "./StatsTablesClient";
 import StatsSection, { StatsSectionToolbar } from "./StatsSection";
 import { BarChart, PointsTrendChart } from "@/app/components/Charts";
 import { AdminOnly } from "@/app/components/AdminGate";
@@ -16,73 +17,7 @@ export const dynamic = "force-dynamic";
 
 const SONG_LIMIT = 100;
 
-function SongStatsTable({ rows, peakLabel }: { rows: StatsSongRow[]; peakLabel: string }) {
-  return (
-    <table className="chart">
-      <thead><tr>
-        <th className="num">名次</th><th>歌曲</th><th>主唱</th>
-        <th className="hide-sm">合唱歌手</th><th className="num">總分</th>
-        <th className="num">冠軍週數</th><th className="num hide-sm">上榜週數</th>
-        <th className="num hide-sm">{peakLabel}</th><th className="num hide-sm">入榜榜數</th>
-      </tr></thead>
-      <tbody>
-        {rows.map((row, i) => (
-          <tr key={row.songId} className={i === 0 ? "champion top10" : i < 10 ? "top10" : ""}>
-            <td className="num rank">{i + 1}</td>
-            <td className="song-title"><Link href={`/songs/${row.songId}`}>{row.title}</Link></td>
-            <td>{row.artistId
-              ? <Link href={`/artists/${row.artistId}`}>{row.artist}</Link> : row.artist}</td>
-            <td className="hide-sm">{row.collaborators ?? "—"}</td>
-            <td className="num">{row.totalPoints}</td>
-            <td className="num">{row.champions}</td>
-            <td className="num hide-sm">{row.weeksCharted}</td>
-            <td className="num hide-sm">{row.peak ?? "—"}</td>
-            <td className="num hide-sm">{row.chartCount}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
 const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
-
-function OwnerTable({ rows }: { rows: OwnerStatsRow[] }) {
-  return (
-    <table className="chart">
-      <thead><tr>
-        <th>榜主</th><th className="num hide-sm">榜數</th>
-        <th className="num">已交／欠交</th><th className="num">交榜率</th>
-        <th className="num hide-sm">名次總數</th>
-        <th className="num hide-sm">歌曲／歌手</th>
-        <th className="num">冠軍歌／歌手</th>
-        <th className="num">冠軍入聯榜頭十</th>
-        <th className="num hide-sm">冠軍即聯榜冠軍</th>
-        <th className="hide-sm">口味：最愛歌手</th>
-      </tr></thead>
-      <tbody>
-        {rows.map((o) => (
-          <tr key={o.owner}>
-            <td className="song-title">{o.owner}
-              <span className="muted">（{o.charts.map((c) => c.name).join("、")}）</span>
-            </td>
-            <td className="num hide-sm">{o.chartCount}</td>
-            <td className="num">{o.submittedWeeks}／{o.missingWeeks}</td>
-            <td className="num">{pct(o.submissionRate)}</td>
-            <td className="num hide-sm">{o.entries}</td>
-            <td className="num hide-sm">{o.distinctSongs}／{o.distinctArtists}</td>
-            <td className="num">{o.championSongs}／{o.championArtists}</td>
-            <td className="num">{pct(o.jointTop10Rate)}
-              <span className="muted">（{o.jointTop10Count}／{o.championWeeks}）</span></td>
-            <td className="num hide-sm">{pct(o.jointChampionRate)}
-              <span className="muted">（{o.jointChampionCount}／{o.championWeeks}）</span></td>
-            <td className="hide-sm">{o.topArtists.slice(0, 3).map((a) => a.name).join("、") || "—"}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
 
 function OwnerDetail({ o }: { o: OwnerStatsRow }) {
   return (
@@ -269,7 +204,7 @@ async function StatsContent({ sp }: { sp: StatsSearchParams }) {
               <StatsSection id="songs" title="歌曲統計"
                 subtitle={result.songRows.length > SONG_LIMIT
                   ? `頭 ${SONG_LIMIT} 首` : `${result.songRows.length} 首`}>
-                <SongStatsTable
+                <SortableSongStatsTable
                   rows={result.songRows.slice(0, SONG_LIMIT)}
                   peakLabel={result.chart ? "該榜最高" : "聯榜最高"}
                 />
@@ -332,7 +267,7 @@ async function StatsContent({ sp }: { sp: StatsSearchParams }) {
                     label: o.owner, sub: `${o.jointTop10Count}／${o.championWeeks} 次冠軍`,
                     value: Math.round((o.jointTop10Rate ?? 0) * 100),
                   }))} />
-              <OwnerTable rows={result.ownerRows} />
+              <SortableOwnerTable rows={result.ownerRows} />
             </>
           )}
           </StatsSection>

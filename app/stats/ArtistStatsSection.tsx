@@ -7,6 +7,12 @@ import {
 } from "@/lib/supabase";
 import { BarChart } from "@/app/components/Charts";
 import { AdminOnly } from "@/app/components/AdminGate";
+import {
+  SortTh,
+  compareNullableNumber,
+  compareNullableText,
+  useTableSort,
+} from "@/app/components/TableSort";
 
 const ARTIST_LIMIT = 50;
 
@@ -48,6 +54,9 @@ export default function ArtistStatsSection({
 }) {
   const [tab, setTab] = useState<MainTab>(rookieOnly ? "rookie" : "all");
   const [rookieSubType, setRookieSubType] = useState<ArtistType | "all">("all");
+  const { sortKey, sortDir, toggleSort } = useTableSort<
+    "name" | "artistType" | "debutYear" | "totalPoints" | "leadPoints" | "featuredPoints" | "champions" | "songCount" | "peak"
+  >("totalPoints", "desc");
 
   const rookieRows = useMemo(
     () => (year !== undefined ? rows.filter((r) => r.debutYear === year) : []),
@@ -64,6 +73,43 @@ export default function ArtistStatsSection({
     }
     return tab === "all" ? rows : rows.filter((r) => r.artistType === tab);
   }, [rows, rookieRows, isRookieView, tab, rookieSubType]);
+
+  const sortedFiltered = useMemo(() => {
+    return [...filtered].sort((a, b) => {
+      let cmp = 0;
+      switch (sortKey) {
+        case "name":
+          cmp = compareNullableText(a.name, b.name, sortDir);
+          break;
+        case "artistType":
+          cmp = compareNullableText(ARTIST_TYPE_LABEL[a.artistType], ARTIST_TYPE_LABEL[b.artistType], sortDir);
+          break;
+        case "debutYear":
+          cmp = compareNullableNumber(a.debutYear, b.debutYear, sortDir);
+          break;
+        case "leadPoints":
+          cmp = compareNullableNumber(a.leadPoints, b.leadPoints, sortDir);
+          break;
+        case "featuredPoints":
+          cmp = compareNullableNumber(a.featuredPoints, b.featuredPoints, sortDir);
+          break;
+        case "champions":
+          cmp = compareNullableNumber(a.champions, b.champions, sortDir);
+          break;
+        case "songCount":
+          cmp = compareNullableNumber(a.songCount, b.songCount, sortDir);
+          break;
+        case "peak":
+          cmp = compareNullableNumber(a.peak, b.peak, sortDir);
+          break;
+        case "totalPoints":
+        default:
+          cmp = compareNullableNumber(a.totalPoints, b.totalPoints, sortDir);
+          break;
+      }
+      return cmp || b.totalPoints - a.totalPoints || compareNullableText(a.name, b.name, "asc");
+    });
+  }, [filtered, sortKey, sortDir]);
 
   const summary = useMemo(() => SUMMARY_TYPES.map((t) => {
     const ofType = rows.filter((r) => r.artistType === t);
@@ -298,14 +344,19 @@ export default function ArtistStatsSection({
           <div className="table-wrap">
             <table className="chart">
               <thead><tr>
-                <th className="num">名次</th><th>歌手</th><th className="hide-sm">分類</th>
-                <th className="num hide-sm">出道年份</th>
-                <th className="num">總分</th><th className="num hide-sm">主唱分</th>
-                <th className="num hide-sm">合唱分</th><th className="num">冠軍</th>
-                <th className="num hide-sm">歌曲數</th><th className="num hide-sm">最高名次</th>
+                <th className="num">名次</th>
+                <SortTh label="歌手" colKey="name" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="asc" />
+                <SortTh label="分類" colKey="artistType" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="asc" className="hide-sm" />
+                <SortTh label="出道年份" colKey="debutYear" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="desc" align="right" className="hide-sm" />
+                <SortTh label="總分" colKey="totalPoints" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="desc" align="right" />
+                <SortTh label="主唱分" colKey="leadPoints" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="desc" align="right" className="hide-sm" />
+                <SortTh label="合唱分" colKey="featuredPoints" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="desc" align="right" className="hide-sm" />
+                <SortTh label="冠軍" colKey="champions" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="desc" align="right" />
+                <SortTh label="歌曲數" colKey="songCount" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="desc" align="right" className="hide-sm" />
+                <SortTh label="最高名次" colKey="peak" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} defaultDir="asc" align="right" className="hide-sm" />
               </tr></thead>
               <tbody>
-                {filtered.slice(0, ARTIST_LIMIT).map((row, i) => (
+                {sortedFiltered.slice(0, ARTIST_LIMIT).map((row, i) => (
                   <tr key={row.artistId}
                     className={i === 0 ? "champion top10" : i < 10 ? "top10" : ""}>
                     <td className="num rank">{i + 1}</td>

@@ -1,74 +1,10 @@
 import Link from "next/link";
-import { getRanking, type RankingRow } from "@/lib/supabase";
+import { getRanking } from "@/lib/supabase";
 import YearWeekSelector from "@/app/YearWeekSelector";
-import MovementBadge from "@/app/components/MovementBadge";
 import { AdminOnly } from "@/app/components/AdminGate";
+import RankingTableClient from "./RankingTableClient";
 
 export const dynamic = "force-dynamic";
-
-function RankingTable({ rows, maxPoints }: { rows: RankingRow[]; maxPoints: number }) {
-  return (
-    <div className="table-wrap">
-      <table className="chart">
-        <thead>
-          <tr>
-            <th className="num">名次</th>
-            <th>走勢</th>
-            <th className="num hide-sm">上週</th>
-            <th>歌曲</th>
-            <th>主唱</th>
-            <th className="hide-sm">合唱歌手</th>
-            <th className="num hide-sm">週數 / 最高</th>
-            <th className="num">榜數</th>
-            <th className="num hide-sm">冠/亞/季</th>
-            <th className="num">總分</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr
-              key={`${row.rank}-${row.title}-${row.artist}`}
-              className={[
-                row.rank === 1 ? "champion top10" : row.rank <= 10 ? "top10" : "",
-                row.rank === 10 && rows.length > 10 ? "top10-cutoff" : "",
-              ].filter(Boolean).join(" ")}
-            >
-              <td className="num">
-                <span className={`rank-pill ${row.rank === 1 ? "rank-1" : row.rank <= 3 ? "rank-top3" : ""}`}>
-                  {row.rank}
-                </span>
-              </td>
-              <td><MovementBadge row={row} /></td>
-              <td className="num hide-sm muted">{row.prevRank ? `#${row.prevRank}` : "—"}</td>
-              <td className="song-title">
-                {row.songId ? <Link href={`/songs/${row.songId}`}>{row.title}</Link> : row.title}
-              </td>
-              <td>
-                {row.artistId ? <Link href={`/artists/${row.artistId}`}>{row.artist}</Link> : row.artist}
-              </td>
-              <td className="hide-sm muted">{row.collaborators ?? "—"}</td>
-              <td className="num hide-sm muted">
-                {row.weeksOnChart ?? 1}w / #{row.peakRank ?? row.rank}
-              </td>
-              <td className="num">{row.chartCount}</td>
-              <td className="num hide-sm muted">
-                {row.champions} / {row.runnersUp} / {row.thirds}
-              </td>
-              <td className="num">
-                <span className="score-mini-wrap">
-                  <span className="score-mini-bar">
-                    <span className="score-mini-fill" style={{ width: `${Math.round((row.totalPoints / Math.max(maxPoints, 1)) * 100)}%` }} />
-                  </span>
-                  <strong>{row.totalPoints}</strong>
-                </span>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
 
 export default async function RankingsPage({
   searchParams,
@@ -178,7 +114,7 @@ export default async function RankingsPage({
                 <p className="panel-sub">金色虛線以上為聯榜 Top 10（計入官方年度累計分）</p>
               </div>
             </div>
-            <RankingTable rows={result.rows} maxPoints={maxPoints} />
+            <RankingTableClient rows={result.rows} maxPoints={maxPoints} />
           </section>
         </>
       )}

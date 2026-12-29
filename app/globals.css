@@ -1889,6 +1889,58 @@ table.timetable td { vertical-align: top; }
   text-decoration: none;
 }
 
+/* ---- Sortable Table Headers ---- */
+th.sort-th {
+  padding: 0;
+}
+.sort-th-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  padding: 11px 12px;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.14s ease, background 0.14s ease;
+}
+.sort-th-btn.align-right {
+  justify-content: flex-end;
+}
+.sort-th-btn:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.03);
+}
+.sort-th-btn.active {
+  color: var(--accent);
+}
+.sort-arrows {
+  display: inline-flex;
+  flex-direction: column;
+  line-height: 0.72;
+  font-size: 0.54rem;
+  gap: 1px;
+  flex-shrink: 0;
+}
+.sort-arrow {
+  color: var(--text-muted);
+  opacity: 0.4;
+  transition: opacity 0.14s ease, color 0.14s ease;
+}
+.sort-th-btn:hover .sort-arrow {
+  opacity: 0.75;
+}
+.sort-arrow.on {
+  color: var(--accent);
+  opacity: 1;
+}
+
 section[id], span.anchor { scroll-margin-top: 78px; }
 
 @media (prefers-reduced-motion: reduce) {
