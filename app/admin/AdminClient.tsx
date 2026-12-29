@@ -4,19 +4,16 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase";
-import { compareEnThenStroke } from "@/lib/sort";
 import ForumImport from "./ForumImport";
 import ArtistMapping from "./ArtistMapping";
 import SongReleaseYear from "./SongReleaseYear";
 import SongArtistEditor from "./SongArtistEditor";
 import PendingSubmissions from "./PendingSubmissions";
-import FutureAllocationPlanner from "./FutureAllocationPlanner";
-import ChartPinManager from "./ChartPinManager";
 
 const ADMIN_EMAIL = "shingkinhei@gmail.com";
 const MAX_ROWS = 20;
 
-type Week = { id: number; year: number; week: number; starts_on?: string | null };
+type Week = { id: number; year: number; week: number };
 type Chart = {
   id: number; name: string; kind: "regular" | "rotating"; active: boolean;
   year: number; form_active_date: string | null; to_active_date: string | null;
@@ -97,40 +94,6 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
   const [addYearFrom, setAddYearFrom] = useState(`${now.getFullYear() + 1}-01-01`);
   const [addYearTo, setAddYearTo] = useState(`${now.getFullYear() + 1}-12-31`);
 
-  type AdminTab = "weekly" | "songs" | "artists" | "schedule";
-  const [activeTab, setActiveTab] = useState<AdminTab>("weekly");
-  const [pendingCount, setPendingCount] = useState<number>(0);
-  const [chartListFilter, setChartListFilter] = useState<"all" | "missing" | "submitted" | "unallocated">("all");
-
-  useEffect(() => {
-    function syncHash() {
-      const h = window.location.hash;
-      if (h === "#admin-songs") setActiveTab("songs");
-      else if (h === "#admin-artists" || h === "#admin-artist-types") setActiveTab("artists");
-      else if (h === "#admin-active-dates" || h === "#admin-pins") setActiveTab("schedule");
-      else if (
-        h === "#admin-submissions" ||
-        h === "#admin-allocation" ||
-        h === "#admin-future-allocation" ||
-        h === "#admin-entry"
-      ) setActiveTab("weekly");
-    }
-    syncHash();
-    window.addEventListener("hashchange", syncHash);
-    return () => window.removeEventListener("hashchange", syncHash);
-  }, []);
-
-  async function quickAssignArtistType(artistId: number, nextType: string) {
-    if (!supabase) return;
-    setBusy(true); setError(null); setMessage(null);
-    const { error: err } = await supabase.from("artists")
-      .update({ artist_type: nextType }).eq("id", artistId);
-    setBusy(false);
-    if (err) { setError(`儲存歌手分類失敗：${err.message}`); return; }
-    setArtists((prev) => prev.map((a) => a.id === artistId ? { ...a, artist_type: nextType } : a));
-    setMessage("已更新歌手分類。");
-  }
-
   const isAdmin = session?.user.email === ADMIN_EMAIL;
 
   useEffect(() => {
@@ -153,17 +116,16 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
   const loadBase = useCallback(async () => {
     if (!supabase) return;
     const [weeksRes, chartsRes, artistsRes, songsRes, yearsRes, entriesRes] = await Promise.all([
-      supabase.from("weeks").select("id, year, week, starts_on")
+      supabase.from("weeks").select("id, year, week")
         .order("year", { ascending: false }).order("week", { ascending: false })
-        .range(0, 9999)
-        .then(async (res) => res.error
-          ? supabase.from("weeks").select("id, year, week")
-              .order("year", { ascending: false }).order("week", { ascending: false })
-              .range(0, 9999)
-          : res),
+        .range(0, 9999),
       supabase.from("charts").select("id, name, kind, active, year, form_active_date, to_active_date")
         .order("year", { ascending: false }).order("name"),
-      supabase.from("artists").select("id, name, artist_type, debut_year").order("name").range(0, 9999),
+      // debut_year may not exist until supabase/artist-debut-year.sql runs.
+      supabase.from("artists").select("id, name, artist_type, debut_year").order("name").range(0, 9999)
+        .then(async (res) => res.error
+          ? supabase.from("artists").select("id, name, artist_type").order("name").range(0, 9999)
+          : res),
       // Credits columns may not exist until supabase/song-credits.sql runs.
       supabase.from("songs").select("id, title, normalized_title, primary_artist_id, collaborators, release_date, release_year, composer, lyricist, arranger, producer").order("title").range(0, 9999)
         .then(async (res) => res.error
@@ -190,12 +152,8 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
       form_active_date: c.form_active_date ?? "",
       to_active_date: c.to_active_date ?? "",
     }])));
-    setArtists(
-      ((artistsRes.data ?? []) as Artist[]).slice().sort((a, b) => compareEnThenStroke(a.name, b.name)),
-    );
-    setSongs(
-      ((songsRes.data ?? []) as Song[]).slice().sort((a, b) => compareEnThenStroke(a.title, b.title)),
-    );
+    setArtists((artistsRes.data ?? []) as Artist[]);
+    setSongs((songsRes.data ?? []) as Song[]);
     if (!entriesRes.error) {
       const weekYear = new Map(loadedWeeks.map((w) => [w.id, w.year]));
       const bySong: Record<number, Set<number>> = {};
@@ -829,161 +787,20 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
   const rowYear = (row: EntryRow): number | "all" => row.year ?? effectiveSongYear;
   const songsForYear = (y: number | "all") => y === "all" ? songs : songs.filter((s) => releaseYearOf(s) === y);
 
-  const unknownArtists = artists.filter((a) => !a.artist_type || a.artist_type === "unknown");
-  const missingYearSongsCount = songs.filter((s) => !s.release_year && !s.release_date).length;
-  const missingCreditsSongsCount = songs.filter((s) => !s.composer && !s.lyricist && !s.arranger && !s.producer).length;
-  const socialHref = selectedWeek
-    ? `/social?mode=weekly&year=${selectedWeek.year}&week=${selectedWeek.week}`
-    : "/social";
-
-  const weeklyFilteredCharts = chartsInWeekYear.filter((c) => {
-    const sub = submittedIds.has(c.id);
-    const alloc = allocatedIds.has(c.id);
-    if (chartListFilter === "submitted") return sub;
-    if (chartListFilter === "missing") return alloc && !sub;
-    if (chartListFilter === "unallocated") return !alloc;
-    return true;
-  });
-
-  const openEntryEditorFor = (id: number) => {
-    setChartId(id);
-    setActiveTab("weekly");
-    setTimeout(() => {
-      document.getElementById("admin-entry")?.scrollIntoView({ behavior: "smooth" });
-    }, 60);
-  };
-
   return (
     <div>
-      {/* Top Toolbar */}
       <div className="admin-toolbar">
-        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          <span className="badge badge-green">● 已登入</span>
-          <span className="muted" style={{ fontSize: "0.88rem" }}>{session.user.email}</span>
-          {selectedWeek && (
-            <span className="badge badge-gold">
-              操作週數：{selectedWeek.year} 年第 {selectedWeek.week} 週
-            </span>
-          )}
-        </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <Link href={socialHref} className="btn btn-sm">
-            📣 出本週 Social Media 圖
-          </Link>
-          <Link
-            href={selectedWeek ? `/rankings?year=${selectedWeek.year}&week=${selectedWeek.week}` : "/rankings"}
-            className="btn btn-secondary btn-sm"
-          >
-            睇聯榜名次 →
-          </Link>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={handleLogout}>登出</button>
-        </div>
+        <span className="muted">已登入：{session.user.email}</span>
+        <button type="button" onClick={handleLogout}>登出</button>
       </div>
-
-      {/* Data Hygiene & Weekly Status Strip (Admin View) */}
-      {section === "admin" && (
-        <div className="hygiene-grid" aria-label="資料健康度與每週狀態">
-          <button type="button" className="hygiene-card" onClick={() => setActiveTab("weekly")}>
-            <span className="muted" style={{ fontSize: "0.8rem" }}>本週交榜進度</span>
-            <span className="hygiene-card-num" style={{ color: missingCharts.length === 0 ? "var(--green)" : "var(--accent)" }}>
-              {submittedIds.size} / {submittedIds.size + missingCharts.length} 榜
-            </span>
-            <span className="muted" style={{ fontSize: "0.8rem" }}>
-              {missingCharts.length > 0 ? `欠交 ${missingCharts.length} 榜 · 撳此查看` : "本週已齊集"}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            className={`hygiene-card${pendingCount > 0 ? " warn" : ""}`}
-            onClick={() => setActiveTab("weekly")}
-          >
-            <span className="muted" style={{ fontSize: "0.8rem" }}>待審榜主提交</span>
-            <span className="hygiene-card-num" style={{ color: pendingCount > 0 ? "var(--accent-2)" : "var(--green)" }}>
-              {pendingCount} 份
-            </span>
-            <span className="muted" style={{ fontSize: "0.8rem" }}>
-              {pendingCount > 0 ? "有新交榜待批准" : "暫無積壓提交"}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            className={`hygiene-card${missingYearSongsCount > 0 ? " warn" : ""}`}
-            onClick={() => setActiveTab("songs")}
-          >
-            <span className="muted" style={{ fontSize: "0.8rem" }}>歌曲資料待補齊</span>
-            <span className="hygiene-card-num">{missingYearSongsCount} 首缺年份</span>
-            <span className="muted" style={{ fontSize: "0.8rem" }}>
-              缺幕後詞曲編監：{missingCreditsSongsCount} 首
-            </span>
-          </button>
-
-          <button
-            type="button"
-            className={`hygiene-card${unknownArtists.length > 0 ? " warn" : ""}`}
-            onClick={() => setActiveTab("artists")}
-          >
-            <span className="muted" style={{ fontSize: "0.8rem" }}>未分類歌手</span>
-            <span className="hygiene-card-num" style={{ color: unknownArtists.length > 0 ? "var(--accent)" : "var(--green)" }}>
-              {unknownArtists.length} 位
-            </span>
-            <span className="muted" style={{ fontSize: "0.8rem" }}>
-              共 {artists.length} 位歌手 · 撳此快速分類
-            </span>
-          </button>
-        </div>
-      )}
-
-      {/* Workspace Tab Bar (Admin Mode) */}
-      {section === "admin" && (
-        <div className="tab-bar" role="tablist" aria-label="管理員工作區分頁">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "weekly"}
-            className={`tab-btn${activeTab === "weekly" ? " active" : ""}`}
-            onClick={() => setActiveTab("weekly")}
-          >
-            📥 每週入榜與審核
-            {pendingCount > 0 && <span className="tab-count alert">{pendingCount}</span>}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "songs"}
-            className={`tab-btn${activeTab === "songs" ? " active" : ""}`}
-            onClick={() => setActiveTab("songs")}
-          >
-            🎵 歌曲資料整理
-            <span className="tab-count">{songs.length}</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "artists"}
-            className={`tab-btn${activeTab === "artists" ? " active" : ""}`}
-            onClick={() => setActiveTab("artists")}
-          >
-            🎤 歌手與對應整理
-            {unknownArtists.length > 0 && <span className="tab-count">{unknownArtists.length}</span>}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "schedule"}
-            className={`tab-btn${activeTab === "schedule" ? " active" : ""}`}
-            onClick={() => setActiveTab("schedule")}
-          >
-            📅 榜單與年份管理
-            <span className="tab-count">{charts.length}</span>
-          </button>
-          <Link href={socialHref} className="tab-btn" style={{ textDecoration: "none" }}>
-            📣 Social 出圖工作室 →
-          </Link>
-        </div>
-      )}
-
+      <nav className="admin-group-nav" aria-label="管理員功能分組">
+        <a href="/admin#admin-songs">歌曲</a>
+        <a href="/admin#admin-artists">歌手</a>
+        <a href="/admin#admin-allocation">榜分配</a>
+        <a href="/admin#admin-active-dates">榜有效時間</a>
+        <a href="/admin#admin-submissions">交榜情況</a>
+        <a href="/admin#admin-entry">入榜編輯</a>
+      </nav>
       {linkError && (
         <p className="admin-error">
           邀請／重設連結有錯誤（{linkError}），如需重設密碼請重新寄邀請電郵。
@@ -996,488 +813,348 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
           {saved && (
             <>
               {" "}
-              <Link href={selectedWeek ? `/rankings?year=${selectedWeek.year}&week=${selectedWeek.week}` : "/rankings"}>
-                睇榜單名次 →
-              </Link>
-              {" · "}
-              <Link href={socialHref}>去出 Social Media 圖 →</Link>
+              <Link href="/rankings">睇榜單名次 →</Link>
             </>
           )}
         </p>
       )}
 
-      {/* ==================== TAB 1: WEEKLY OPERATIONS ==================== */}
-      {section === "admin" && activeTab === "weekly" && (
-        <>
-          <section className="admin-card" id="admin-allocation">
-            <div className="panel-head" style={{ marginBottom: 8 }}>
-              <div>
-                <h2 style={{ margin: 0 }}>選擇或建立週數</h2>
-                <p className="panel-sub">下方交榜情況同入榜編輯都會跟隨所選週數同步更新</p>
-              </div>
-            </div>
-            <div className="admin-row" style={{ marginBottom: 0 }}>
-              {weekSelector}
-              <label>
-                新週年份
-                <input type="number" style={{ width: 96 }} value={newYear} onChange={(e) => setNewYear(Number(e.target.value))} />
-              </label>
-              <label>
-                新週數
-                <input
-                  type="number" min={1} max={53} style={{ width: 84 }} value={newWeek}
-                  onChange={(e) => setNewWeek(Number(e.target.value))}
-                />
-              </label>
-              <button type="button" onClick={createOrSelectWeek} disabled={busy}>
-                ＋ 建立／揀呢週
-              </button>
-            </div>
-          </section>
-
-          {supabase && (
-            <PendingSubmissions
-              supabase={supabase}
-              onCountChange={setPendingCount}
-              onApproved={async () => { await Promise.all([loadBase(), loadWeekCharts()]); }}
+      {section === "admin" && (<section className="admin-card" id="admin-allocation">
+        <h2>榜分配（揀週數）</h2>
+        <div className="admin-row">
+          {weekSelector}
+          <label>
+            年份
+            <input type="number" value={newYear} onChange={(e) => setNewYear(Number(e.target.value))} />
+          </label>
+          <label>
+            週數
+            <input
+              type="number" min={1} max={53} value={newWeek}
+              onChange={(e) => setNewWeek(Number(e.target.value))}
             />
-          )}
+          </label>
+          <button type="button" onClick={createOrSelectWeek} disabled={busy}>
+            建立／揀呢週
+          </button>
+        </div>
+      </section>)}
 
-          <section className="admin-card" id="admin-submissions">
-            <div className="panel-head" style={{ marginBottom: 10 }}>
-              <div>
-                <h2 style={{ margin: 0 }}>
-                  本週交榜情況{selectedWeek ? `（${selectedWeek.year} 年第 ${selectedWeek.week} 週）` : ""}
-                </h2>
-                <p className="panel-sub">
-                  已交 {submittedIds.size} 榜 · 已分配待交 {missingCharts.length} 榜 · 未分配 {unallocatedCharts.length} 榜
-                </p>
-              </div>
-              <div className="option-pills">
-                <button type="button" className={`option-pill${chartListFilter === "all" ? " active" : ""}`} onClick={() => setChartListFilter("all")}>
-                  全部（{chartsInWeekYear.length}）
-                </button>
-                <button type="button" className={`option-pill${chartListFilter === "missing" ? " active" : ""}`} onClick={() => setChartListFilter("missing")}>
-                  待交（{missingCharts.length}）
-                </button>
-                <button type="button" className={`option-pill${chartListFilter === "submitted" ? " active" : ""}`} onClick={() => setChartListFilter("submitted")}>
-                  已交（{submittedIds.size}）
-                </button>
-                <button type="button" className={`option-pill${chartListFilter === "unallocated" ? " active" : ""}`} onClick={() => setChartListFilter("unallocated")}>
-                  未分配（{unallocatedCharts.length}）
-                </button>
-              </div>
-            </div>
+      {(<section className="admin-card">
+        <h2>年份</h2>
+        <p className="muted">
+          已有年份：{years.length ? years.map((y) => y.label && y.label !== String(y.year) ? `${y.year}（${y.label}）` : String(y.year)).join("、") : "未有"}
+        </p>
+        <div className="admin-row">
+          <label>年份
+            <input type="number" value={addYear} onChange={(e) => {
+              const y = Number(e.target.value);
+              setAddYear(y);
+              if (Number.isInteger(y)) { setAddYearFrom(`${y}-01-01`); setAddYearTo(`${y}-12-31`); }
+            }} />
+          </label>
+          <label>標籤（可選）
+            <input value={addYearLabel} onChange={(e) => setAddYearLabel(e.target.value)} placeholder="例如 2027" />
+          </label>
+          <label>開始日期
+            <input type="date" value={addYearFrom} onChange={(e) => setAddYearFrom(e.target.value)} />
+          </label>
+          <label>結束日期
+            <input type="date" value={addYearTo} onChange={(e) => setAddYearTo(e.target.value)} />
+          </label>
+          <button type="button" onClick={addYearRow} disabled={busy}>新增／更新年份</button>
+        </div>
+      </section>)}
 
-            {weeklyFilteredCharts.length === 0 ? (
-              <p className="muted">呢個篩選條件下暫無會員榜。</p>
-            ) : (
-              <ul className="admin-chart-list">
-                {weeklyFilteredCharts.map((chart) => {
-                  const submitted = submittedIds.has(chart.id);
-                  const allocated = allocatedIds.has(chart.id);
-                  return (
-                    <li key={chart.id}>
-                      <span>
-                        <strong>{chart.name}</strong>{" "}
-                        <span className="tag">{chart.kind === "rotating" ? "輪流榜" : "常規榜"}</span>
-                        {!chart.active && <span className="tag" style={{ marginLeft: 4 }}>停用</span>}
-                      </span>
-                      <span className={submitted ? "badge badge-green" : allocated ? "badge badge-rose" : "badge"}>
-                        {weekId === null ? "未揀週數" : submitted ? "✓ 已交" : allocated ? "● 待交" : "未分配"}
-                      </span>
-                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm"
-                          disabled={busy || weekId === null}
-                          onClick={() => toggleAllocation(chart, !allocated)}
-                        >
-                          {allocated ? "取消分配" : "分配到呢週"}
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          disabled={busy || weekId === null}
-                          onClick={() => toggleSubmitted(chart, !submitted)}
-                        >
-                          {submitted ? "標記欠交" : "標記已交"}
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          onClick={() => openEntryEditorFor(chart.id)}
-                        >
-                          入榜編輯
-                        </button>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
+      <section className="admin-card" id="admin-active-dates">
+        <span className="anchor" id="admin-submissions" />
+        <h2>榜分配・榜有效時間・交榜情況{selectedWeek ? `（${selectedWeek.year} 年第 ${selectedWeek.week} 週）` : ""}</h2>
+        <p className="muted">每行可改年份同生效期（form_active_date／to_active_date）；「分配／取消分配」決定呢週邊啲榜要交榜，交榜情況分已交／已分配待交／未分配。</p>
+        {(<div className="admin-row">
+          <label>
+            新會員榜名稱
+            <input value={newChartName} onChange={(e) => setNewChartName(e.target.value)} />
+          </label>
+          <label>
+            類別
+            <select
+              value={newChartKind}
+              onChange={(e) => setNewChartKind(e.target.value as "regular" | "rotating")}
+            >
+              <option value="regular">常規榜</option>
+              <option value="rotating">輪流榜</option>
+            </select>
+          </label>
+          <label>
+            年份
+            <input type="number" value={newChartYear} onChange={(e) => {
+              const y = Number(e.target.value);
+              setNewChartYear(y);
+              if (Number.isInteger(y)) { setNewChartFrom(`${y}-01-01`); setNewChartTo(`${y}-12-31`); }
+            }} />
+          </label>
+          <label>
+            生效由（form_active_date）
+            <input type="date" value={newChartFrom} onChange={(e) => setNewChartFrom(e.target.value)} />
+          </label>
+          <label>
+            生效至（to_active_date）
+            <input type="date" value={newChartTo} onChange={(e) => setNewChartTo(e.target.value)} />
+          </label>
+          <button type="button" onClick={addChart} disabled={busy}>新增會員榜</button>
+        </div>)}
+        <p className="muted">會員榜每年變更：同一榜名可以喺唔同年份各有一行，靠年份同生效期區分。</p>
+        {charts.length === 0 ? (
+          <p className="muted">未有會員榜，先新增。</p>
+        ) : (
+          <ul className="admin-chart-list">
+            {charts.map((chart) => {
+              const submitted = submittedIds.has(chart.id);
+              return (
+                <li key={chart.id}>
+                  <span>
+                    {chart.name}
+                    <span className="muted">
+                      （{chart.year} 年・{chart.kind === "rotating" ? "輪流榜" : "常規榜"}
+                      {chart.form_active_date || chart.to_active_date
+                        ? `・${chart.form_active_date ?? "…"} 至 ${chart.to_active_date ?? "…"}`
+                        : ""}
+                      {chart.active ? "" : "・已停用"}）
+                    </span>
+                  </span>
+                  {(<span className="admin-row" style={{ margin: 0 }}>
+                    <label>年份
+                      <input type="number" style={{ width: 80 }}
+                        value={chartEdits[chart.id]?.year ?? chart.year}
+                        onChange={(e) => setChartEdits((prev) => ({
+                          ...prev,
+                          [chart.id]: { ...(prev[chart.id] ?? { year: chart.year, form_active_date: chart.form_active_date ?? "", to_active_date: chart.to_active_date ?? "" }), year: Number(e.target.value) },
+                        }))} />
+                    </label>
+                    <label>由
+                      <input type="date"
+                        value={chartEdits[chart.id]?.form_active_date ?? ""}
+                        onChange={(e) => setChartEdits((prev) => ({
+                          ...prev,
+                          [chart.id]: { ...(prev[chart.id] ?? { year: chart.year, form_active_date: "", to_active_date: chart.to_active_date ?? "" }), form_active_date: e.target.value },
+                        }))} />
+                    </label>
+                    <label>至
+                      <input type="date"
+                        value={chartEdits[chart.id]?.to_active_date ?? ""}
+                        onChange={(e) => setChartEdits((prev) => ({
+                          ...prev,
+                          [chart.id]: { ...(prev[chart.id] ?? { year: chart.year, form_active_date: chart.form_active_date ?? "", to_active_date: "" }), to_active_date: e.target.value },
+                        }))} />
+                    </label>
+                    <button type="button" disabled={busy} onClick={() => saveChartActive(chart)}>
+                      儲存年份／生效期
+                    </button>
+                  </span>)}
+                  {section === "admin" && (<>
+                  <span className={submitted ? "admin-submitted" : allocatedIds.has(chart.id) ? "admin-missing" : "muted"}>
+                    {weekId === null ? "未揀週數" : submitted ? "已交" : allocatedIds.has(chart.id) ? "已分配・待交" : "未分配"}
+                  </span>
+                  <button type="button" disabled={busy || weekId === null}
+                    onClick={() => toggleAllocation(chart, !allocatedIds.has(chart.id))}>
+                    {allocatedIds.has(chart.id) ? "取消分配" : "分配到呢週"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || weekId === null}
+                    onClick={() => toggleSubmitted(chart, !submitted)}
+                  >
+                    {submitted ? "標記欠交" : "標記已交"}
+                  </button>
+                  <button type="button" onClick={() => setChartId(chart.id)}>入榜</button>
+                  </>)}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {section === "admin" && weekId !== null && (
+          <p className="muted">
+            交榜情況：已交 {submittedIds.size}・已分配待交（{missingCharts.length}）：
+            {missingCharts.length ? missingCharts.map((c) => c.name).join("、") : "冇"}
+            ・未分配（{unallocatedCharts.length}）：
+            {unallocatedCharts.length ? unallocatedCharts.map((c) => c.name).join("、") : "冇"}
+          </p>
+        )}
+      </section>
 
-          {supabase && (
-            <FutureAllocationPlanner
-              supabase={supabase}
-              charts={charts}
-              weeks={weeks}
-              years={years}
-              defaultYear={
-                selectedWeek
-                  ? selectedWeek.week >= 52
-                    ? selectedWeek.year + 1
-                    : selectedWeek.year
-                  : now.getFullYear()
-              }
-              defaultWeek={
-                selectedWeek
-                  ? selectedWeek.week >= 52
-                    ? 1
-                    : selectedWeek.week + 1
-                  : 1
-              }
-              onSaved={async () => {
-                await Promise.all([loadBase(), loadWeekCharts()]);
-              }}
-            />
-          )}
 
-          <section className="admin-card" id="admin-entry">
-            <h2>入榜編輯{selectedWeek ? `（${selectedWeek.year} 年第 ${selectedWeek.week} 週）` : ""}</h2>
-            <div className="admin-row">
-              {weekSelector}
-              <label>
-                會員榜
-                <select
-                  value={chartId ?? ""}
-                  onChange={(e) => setChartId(e.target.value ? Number(e.target.value) : null)}
-                >
-                  <option value="">— 揀會員榜 —</option>
-                  {chartsInWeekYear.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name}（{c.year}）</option>
-                  ))}
-                </select>
-              </label>
-              {chartsInWeekYear.length === 0 && effectiveWeekYear !== undefined && (
-                <span className="muted">{effectiveWeekYear} 年未有會員榜，去「榜單與年份管理」加入</span>
-              )}
-              <label>
-                預設推出年份篩選
-                <select
-                  value={String(effectiveSongYear)}
-                  onChange={(e) => { const v = e.target.value === "all" ? "all" as const : Number(e.target.value); setSongYear(v); setRows((prev) => prev.map((r) => ({ ...r, year: v }))); }}
-                >
-                  <option value="all">全部年份</option>
-                  {songYearOptions.map((y) => (
-                    <option key={y} value={y}>{y} 年</option>
-                  ))}
-                </select>
-              </label>
-              <span className="muted" style={{ fontSize: "0.84rem" }}>
-                建議：{filteredSongs.length} 首（新歌可直接輸入）
-              </span>
-            </div>
-            <p className="muted" style={{ fontSize: "0.86rem" }}>
-              逐位填歌名、主唱歌手同合唱歌手（可選；頭 10 位計 12–3 分，11–20 位記錄但唔計分）。儲存會取代呢個榜今週嘅入榜。
-            </p>
-            {rows.map((row, i) => (
-              <datalist key={i} id={`song-titles-${i}`}>
-                {songsForYear(rowYear(row)).map((s) => (
-                  <option key={s.id} value={s.title} label={[artistNameById.get(s.primary_artist_id), releaseYearOf(s)].filter(Boolean).join("・")} />
-                ))}
-              </datalist>
-            ))}
-            <datalist id="artist-names">
-              {artists.map((a) => (
-                <option key={a.id} value={a.name} />
+      {section === "admin" && supabase && (
+        <PendingSubmissions supabase={supabase} />
+      )}
+
+      {section === "admin" && supabase && (
+        <SongArtistEditor
+          supabase={supabase}
+          artists={artists}
+          songs={songs}
+          onChanged={loadBase}
+        />
+      )}
+
+      {section === "admin" && (<ForumImport
+        supabase={supabase}
+        charts={charts}
+        artists={artists}
+        songs={songs}
+        defaultYear={selectedWeek?.year ?? now.getFullYear()}
+        defaultWeek={selectedWeek ? Math.min(53, selectedWeek.week + 1) : 1}
+        onImported={async () => { await Promise.all([loadBase(), loadWeekCharts()]); }}
+      />)}
+
+      {(<section className="admin-card" id="admin-artist-types">
+        <h2>歌手分類</h2>
+        <div className="admin-row">
+          <label>歌手
+            <select value={typeArtistId ?? ""} onChange={(e) => {
+              const id = e.target.value ? Number(e.target.value) : null;
+              setTypeArtistId(id);
+              const a = artists.find((x) => x.id === id);
+              setTypeValue(a?.artist_type ?? "unknown");
+            }}>
+              <option value="">— 揀歌手 —</option>
+              {artists.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </label>
+          <label>分類
+            <select value={typeValue} onChange={(e) => setTypeValue(e.target.value)}>
+              <option value="male">男歌手</option>
+              <option value="female">女歌手</option>
+              <option value="group">組合</option>
+              <option value="mixed">合作</option>
+              <option value="unknown">未分類</option>
+            </select>
+          </label>
+          <button type="button" onClick={saveArtistType} disabled={busy || typeArtistId === null}>儲存分類</button>
+        </div>
+        <p className="muted">未分類歌手：{artists.filter((a) => !a.artist_type || a.artist_type === "unknown").map((a) => a.name).join("、") || "冇"}</p>
+      </section>)}
+
+      {supabase && (
+        <SongReleaseYear
+          supabase={supabase}
+          artists={artists}
+          songs={songs}
+          years={years.map((y) => y.year)}
+          onChanged={loadBase}
+        />
+      )}
+
+      {supabase && (
+        <ArtistMapping
+          supabase={supabase}
+          artists={artists}
+          songs={songs}
+          onChanged={loadBase}
+        />
+      )}
+
+      {section === "admin" && (<section className="admin-card" id="admin-entry">
+        <h2>入榜編輯{selectedWeek ? `（${selectedWeek.year} 年第 ${selectedWeek.week} 週）` : ""}</h2>
+        <div className="admin-row">
+          {weekSelector}
+          <label>
+            會員榜
+            <select
+              value={chartId ?? ""}
+              onChange={(e) => setChartId(e.target.value ? Number(e.target.value) : null)}
+            >
+              <option value="">— 揀會員榜 —</option>
+              {chartsInWeekYear.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}（{c.year}）</option>
               ))}
-            </datalist>
-            <div className="table-wrap">
-              <table className="chart admin-entries">
-                <thead>
-                  <tr><th className="num">名次</th><th>推出年份</th><th>歌名</th><th>主唱歌手</th><th>合唱歌手（可選）</th><th className="num">分數</th></tr>
-                </thead>
-                <tbody>
-                  {rows.map((row, i) => (
-                    <tr key={i} className={i === 0 ? "champion top10" : i < 10 ? "top10" : ""}>
-                      <td className="num rank">{i + 1}</td>
-                      <td>
-                        <select aria-label={`第 ${i+1} 位推出年份`} value={String(rowYear(row))}
-                          onChange={(e) => { const v = e.target.value === "all" ? "all" as const : Number(e.target.value); setRows((prev) => prev.map((r, j) => j === i ? { ...r, year: v } : r)); }}>
-                          <option value="all">全部</option>
-                          {songYearOptions.map((y) => <option key={y} value={y}>{y}</option>)}
-                        </select>
-                      </td>
-                      <td>
-                        <input
-                          list={`song-titles-${i}`} value={row.title} placeholder="歌名"
-                          onChange={(e) => updateRow(i, "title", e.target.value)}
-                        />
-                      </td>
-                      <td>
-                        <input
-                          list="artist-names" value={row.artist} placeholder="主唱歌手"
-                          onChange={(e) => updateRow(i, "artist", e.target.value)}
-                        />
-                      </td>
-                      <td>
-                        <input
-                          value={row.collaborators} placeholder="合唱歌手"
-                          onChange={(e) => updateRow(i, "collaborators", e.target.value)}
-                        />
-                      </td>
-                      <td className="num">{i < 10 ? 12 - i : 0}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="admin-row" style={{ marginBottom: 0 }}>
-              <button
-                type="button" onClick={saveEntries}
-                disabled={busy || weekId === null || chartId === null}
-              >
-                {busy ? "儲存中…" : "✓ 儲存入榜"}
-              </button>
-              <Link href={selectedWeek ? `/rankings?year=${selectedWeek.year}&week=${selectedWeek.week}` : "/rankings"} className="btn btn-secondary">
-                睇榜單名次 →
-              </Link>
-              <Link href={socialHref} className="btn btn-ghost">
-                📣 出 Social Media 圖
-              </Link>
-            </div>
-          </section>
-
-          <ForumImport
-            supabase={supabase}
-            charts={charts}
-            artists={artists}
-            songs={songs}
-            defaultYear={selectedWeek?.year ?? now.getFullYear()}
-            defaultWeek={selectedWeek ? Math.min(53, selectedWeek.week + 1) : 1}
-            onImported={async () => { await Promise.all([loadBase(), loadWeekCharts()]); }}
-          />
-        </>
-      )}
-
-      {/* ==================== TAB 2: SONGS DATA CLEANUP ==================== */}
-      {((section === "admin" && activeTab === "songs") || section === "settings") && supabase && (
-        <>
-          {section === "admin" && (
-            <SongArtistEditor
-              supabase={supabase}
-              artists={artists}
-              songs={songs}
-              onChanged={loadBase}
-              mode="songs"
-            />
+            </select>
+          </label>
+          {chartsInWeekYear.length === 0 && effectiveWeekYear !== undefined && (
+            <span className="muted">{effectiveWeekYear} 年未有會員榜，去榜單頁加入</span>
           )}
-          <SongReleaseYear
-            supabase={supabase}
-            artists={artists}
-            songs={songs}
-            years={years.map((y) => y.year)}
-            onChanged={loadBase}
-          />
-        </>
-      )}
-
-      {/* ==================== TAB 3: ARTISTS & MAPPING ==================== */}
-      {((section === "admin" && activeTab === "artists") || section === "settings") && (
-        <>
-          <section className="admin-card" id="admin-artist-types">
-            <div className="panel-head" style={{ marginBottom: 10 }}>
-              <div>
-                <h2 style={{ margin: 0 }}>歌手分類整理（未分類：{unknownArtists.length} 位）</h2>
-                <p className="panel-sub">喺未分類清單直接一撳指派男／女／組合／合作，或者用下拉改任何歌手分類。</p>
-              </div>
-            </div>
-
-            {unknownArtists.length > 0 && (
-              <ul className="admin-chart-list" style={{ maxHeight: 300, overflowY: "auto", marginBottom: 14 }}>
-                {unknownArtists.slice(0, 40).map((a) => (
-                  <li key={a.id}>
-                    <span><strong>{a.name}</strong></span>
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                      <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void quickAssignArtistType(a.id, "male")}>男歌手</button>
-                      <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void quickAssignArtistType(a.id, "female")}>女歌手</button>
-                      <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void quickAssignArtistType(a.id, "group")}>組合</button>
-                      <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void quickAssignArtistType(a.id, "mixed")}>合作</button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {unknownArtists.length === 0 && (
-              <p className="admin-success" style={{ marginTop: 0 }}>✓ 全部歌手已經完成分類！</p>
-            )}
-
-            <div className="admin-row" style={{ marginBottom: 0 }}>
-              <label>個別修改歌手
-                <select value={typeArtistId ?? ""} onChange={(e) => {
-                  const id = e.target.value ? Number(e.target.value) : null;
-                  setTypeArtistId(id);
-                  const a = artists.find((x) => x.id === id);
-                  setTypeValue(a?.artist_type ?? "unknown");
-                }}>
-                  <option value="">— 揀歌手 —</option>
-                  {artists.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                </select>
-              </label>
-              <label>分類
-                <select value={typeValue} onChange={(e) => setTypeValue(e.target.value)}>
-                  <option value="male">男歌手</option>
-                  <option value="female">女歌手</option>
-                  <option value="group">組合</option>
-                  <option value="mixed">合作</option>
-                  <option value="unknown">未分類</option>
-                </select>
-              </label>
-              <button type="button" onClick={saveArtistType} disabled={busy || typeArtistId === null}>儲存分類</button>
-            </div>
-          </section>
-
-          {section === "admin" && supabase && (
-            <SongArtistEditor
-              supabase={supabase}
-              artists={artists}
-              songs={songs}
-              onChanged={loadBase}
-              mode="artists"
-            />
-          )}
-
-          {supabase && (
-            <ArtistMapping
-              supabase={supabase}
-              artists={artists}
-              songs={songs}
-              onChanged={loadBase}
-            />
-          )}
-        </>
-      )}
-
-      {/* ==================== TAB 4: CHARTS & YEARS SCHEDULE ==================== */}
-      {((section === "admin" && activeTab === "schedule") || section === "settings") && (
-        <>
-          {supabase && <ChartPinManager supabase={supabase} charts={charts} />}
-
-          <section className="admin-card">
-            <h2>年份管理</h2>
-            <p className="muted">
-              已有年份：{years.length ? years.map((y) => y.label && y.label !== String(y.year) ? `${y.year}（${y.label}）` : String(y.year)).join("、") : "未有"}
-            </p>
-            <div className="admin-row" style={{ marginBottom: 0 }}>
-              <label>年份
-                <input type="number" style={{ width: 96 }} value={addYear} onChange={(e) => {
-                  const y = Number(e.target.value);
-                  setAddYear(y);
-                  if (Number.isInteger(y)) { setAddYearFrom(`${y}-01-01`); setAddYearTo(`${y}-12-31`); }
-                }} />
-              </label>
-              <label>標籤（可選）
-                <input value={addYearLabel} onChange={(e) => setAddYearLabel(e.target.value)} placeholder="例如 2027" />
-              </label>
-              <label>開始日期
-                <input type="date" value={addYearFrom} onChange={(e) => setAddYearFrom(e.target.value)} />
-              </label>
-              <label>結束日期
-                <input type="date" value={addYearTo} onChange={(e) => setAddYearTo(e.target.value)} />
-              </label>
-              <button type="button" onClick={addYearRow} disabled={busy}>新增／更新年份</button>
-            </div>
-          </section>
-
-          <section className="admin-card" id="admin-active-dates">
-            <h2>會員榜有效時間與新增榜單</h2>
-            <p className="muted">會員榜每年變更：同一榜名可以喺唔同年份各有一行，靠年份同生效期（form_active_date／to_active_date）區分。</p>
-            <div className="admin-row">
-              <label>
-                新會員榜名稱
-                <input value={newChartName} onChange={(e) => setNewChartName(e.target.value)} placeholder="例如 SSN Chart" />
-              </label>
-              <label>
-                類別
-                <select
-                  value={newChartKind}
-                  onChange={(e) => setNewChartKind(e.target.value as "regular" | "rotating")}
-                >
-                  <option value="regular">常規榜</option>
-                  <option value="rotating">輪流榜</option>
-                </select>
-              </label>
-              <label>
-                年份
-                <input type="number" style={{ width: 96 }} value={newChartYear} onChange={(e) => {
-                  const y = Number(e.target.value);
-                  setNewChartYear(y);
-                  if (Number.isInteger(y)) { setNewChartFrom(`${y}-01-01`); setNewChartTo(`${y}-12-31`); }
-                }} />
-              </label>
-              <label>
-                生效由
-                <input type="date" value={newChartFrom} onChange={(e) => setNewChartFrom(e.target.value)} />
-              </label>
-              <label>
-                生效至
-                <input type="date" value={newChartTo} onChange={(e) => setNewChartTo(e.target.value)} />
-              </label>
-              <button type="button" onClick={addChart} disabled={busy}>＋ 新增會員榜</button>
-            </div>
-
-            {charts.length === 0 ? (
-              <p className="muted">未有會員榜，先新增。</p>
-            ) : (
-              <ul className="admin-chart-list">
-                {charts.map((chart) => (
-                  <li key={chart.id}>
-                    <span>
-                      <strong>{chart.name}</strong>
-                      <span className="muted">
-                        {" "}（{chart.year} 年・{chart.kind === "rotating" ? "輪流榜" : "常規榜"}
-                        {chart.active ? "" : "・已停用"}）
-                      </span>
-                    </span>
-                    <span className="admin-row" style={{ margin: 0 }}>
-                      <label>年份
-                        <input type="number" style={{ width: 82 }}
-                          value={chartEdits[chart.id]?.year ?? chart.year}
-                          onChange={(e) => setChartEdits((prev) => ({
-                            ...prev,
-                            [chart.id]: { ...(prev[chart.id] ?? { year: chart.year, form_active_date: chart.form_active_date ?? "", to_active_date: chart.to_active_date ?? "" }), year: Number(e.target.value) },
-                          }))} />
-                      </label>
-                      <label>由
-                        <input type="date"
-                          value={chartEdits[chart.id]?.form_active_date ?? ""}
-                          onChange={(e) => setChartEdits((prev) => ({
-                            ...prev,
-                            [chart.id]: { ...(prev[chart.id] ?? { year: chart.year, form_active_date: "", to_active_date: chart.to_active_date ?? "" }), form_active_date: e.target.value },
-                          }))} />
-                      </label>
-                      <label>至
-                        <input type="date"
-                          value={chartEdits[chart.id]?.to_active_date ?? ""}
-                          onChange={(e) => setChartEdits((prev) => ({
-                            ...prev,
-                            [chart.id]: { ...(prev[chart.id] ?? { year: chart.year, form_active_date: chart.form_active_date ?? "", to_active_date: "" }), to_active_date: e.target.value },
-                          }))} />
-                      </label>
-                      <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => saveChartActive(chart)}>
-                        儲存
-                      </button>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </>
-      )}
+          <label>
+            全部名次推出年份（預設）
+            <select
+              value={String(effectiveSongYear)}
+              onChange={(e) => { const v = e.target.value === "all" ? "all" as const : Number(e.target.value); setSongYear(v); setRows((prev) => prev.map((r) => ({ ...r, year: v }))); }}
+            >
+              <option value="all">全部年份</option>
+              {songYearOptions.map((y) => (
+                <option key={y} value={y}>{y} 年</option>
+              ))}
+            </select>
+          </label>
+          <span className="muted">
+            歌名建議：{filteredSongs.length} 首
+            {effectiveSongYear === "all" ? "（全部）" : `（${effectiveSongYear} 年推出）`}
+            ；新歌可直接打字
+          </span>
+        </div>
+        <p className="muted">
+          逐位填歌名、主唱歌手同合唱歌手（可選；頭 10 位計 12–3 分，11–20 位記錄但唔計分）。
+          已有歌曲會自動配對，冇就新建。儲存會取代呢個榜今週嘅入榜。
+        </p>
+        {rows.map((row, i) => (
+          <datalist key={i} id={`song-titles-${i}`}>
+            {songsForYear(rowYear(row)).map((s) => (
+              <option key={s.id} value={s.title} label={[artistNameById.get(s.primary_artist_id), releaseYearOf(s)].filter(Boolean).join("・")} />
+            ))}
+          </datalist>
+        ))}
+        <datalist id="artist-names">
+          {artists.map((a) => (
+            <option key={a.id} value={a.name} />
+          ))}
+        </datalist>
+        <table className="chart admin-entries">
+          <thead>
+            <tr><th className="num">名次</th><th>推出年份</th><th>歌名</th><th>主唱歌手</th><th>合唱歌手（可選）</th><th className="num">分數</th></tr>
+          </thead>
+          <tbody>
+            {rows.map((row, i) => (
+              <tr key={i}>
+                <td className="num">{i + 1}</td>
+                <td>
+                  <select aria-label={`第 ${i+1} 位推出年份`} value={String(rowYear(row))}
+                    onChange={(e) => { const v = e.target.value === "all" ? "all" as const : Number(e.target.value); setRows((prev) => prev.map((r, j) => j === i ? { ...r, year: v } : r)); }}>
+                    <option value="all">全部</option>
+                    {songYearOptions.map((y) => <option key={y} value={y}>{y}</option>)}
+                  </select>
+                </td>
+                <td>
+                  <input
+                    list={`song-titles-${i}`} value={row.title} placeholder="歌名"
+                    onChange={(e) => updateRow(i, "title", e.target.value)}
+                  />
+                </td>
+                <td>
+                  <input
+                    list="artist-names" value={row.artist} placeholder="主唱歌手"
+                    onChange={(e) => updateRow(i, "artist", e.target.value)}
+                  />
+                </td>
+                <td>
+                  <input
+                    value={row.collaborators} placeholder="合唱歌手"
+                    onChange={(e) => updateRow(i, "collaborators", e.target.value)}
+                  />
+                </td>
+                <td className="num">{i < 10 ? 12 - i : 0}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="admin-row">
+          <button
+            type="button" onClick={saveEntries}
+            disabled={busy || weekId === null || chartId === null}
+          >
+            {busy ? "儲存中…" : "儲存入榜"}
+          </button>
+          <Link href="/rankings">睇榜單名次 →</Link>
+        </div>
+      </section>)}
     </div>
   );
 }
-

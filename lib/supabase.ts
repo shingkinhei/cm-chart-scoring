@@ -13,8 +13,6 @@ export function normalizeTitle(value: string): string {
 
 export type RankingRow = {
   rank: number;
-  songId?: number;
-  artistId?: number | null;
   title: string;
   artist: string;
   collaborators: string | null;
@@ -23,12 +21,6 @@ export type RankingRow = {
   runnersUp: number;
   thirds: number;
   totalPoints: number;
-  prevRank?: number | null;
-  delta?: number | null;
-  isNew?: boolean;
-  isReentry?: boolean;
-  weeksOnChart?: number;
-  peakRank?: number;
 };
 
 export type WeekInfo = { year: number; week: number };
@@ -47,7 +39,6 @@ type WeeklyRankingRecord = {
 type SongRecord = {
   id: number;
   title: string;
-  primary_artist_id?: number | null;
   collaborators: string | null;
   artists: { name: string } | { name: string }[] | null;
 };
@@ -134,7 +125,6 @@ export type SongSummary = {
   latestYear: number | null; latestWeek: number | null;
   latestRank: number | null; latestPoints: number | null;
   releaseDate: string | null; releaseYear: number | null; language: string | null;
-  composer: string | null; lyricist: string | null; arranger: string | null; producer: string | null;
 };
 
 function artistName(field: unknown): string {
@@ -146,229 +136,27 @@ function artistTypeOf(field: unknown): ArtistType {
   return (["male","female","group","mixed"].includes(t ?? "") ? t : "unknown") as ArtistType;
 }
 
-export type TimeRangeMode = "all" | "weeks" | "dates" | "release";
-
-export type TimeRangeQuery = {
-  mode?: TimeRangeMode;
-  fromYear?: number;
-  fromWeek?: number;
-  toYear?: number;
-  toWeek?: number;
-  fromDate?: string;
-  toDate?: string;
-};
-
-export type TimeRangeMeta = {
-  active: boolean;
-  mode: TimeRangeMode;
-  label: string;
-  includedWeeksCount: number;
-  weeks: WeekRow[];
-  fromYear?: number;
-  fromWeek?: number;
-  toYear?: number;
-  toWeek?: number;
-  fromDate?: string;
-  toDate?: string;
-};
-
-export function parseTimeRangeParams(sp: {
-  range?: string;
-  fy?: string;
-  fw?: string;
-  ty?: string;
-  tw?: string;
-  fd?: string;
-  td?: string;
-}): TimeRangeQuery {
-  const num = (v?: string) => (v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : undefined);
-  const mode: TimeRangeMode =
-    sp.range === "weeks" || sp.range === "dates" || sp.range === "release" ? sp.range : "all";
-  return {
-    mode,
-    fromYear: num(sp.fy),
-    fromWeek: num(sp.fw),
-    toYear: num(sp.ty),
-    toWeek: num(sp.tw),
-    fromDate: sp.fd && /^\d{4}-\d{2}-\d{2}$/.test(sp.fd) ? sp.fd : undefined,
-    toDate: sp.td && /^\d{4}-\d{2}-\d{2}$/.test(sp.td) ? sp.td : undefined,
-  };
-}
-
-function resolveTimeRange(
-  rawWeeks: { id: number; year: number; week: number; starts_on?: string | null }[],
-  yearRows: YearRow[],
-  range?: TimeRangeQuery,
-): {
-  includedWeekIds: Set<number> | null;
-  releaseDateBounds: { from: string; to: string } | null;
-  meta: TimeRangeMeta;
-} {
-  const sortedWeeks: WeekRow[] = rawWeeks
-    .map((w) => ({ id: w.id, year: w.year, week: w.week }))
-    .sort((a, b) => b.year - a.year || b.week - a.week);
-  const mode: TimeRangeMode = range?.mode ?? "all";
-
-  if (mode === "weeks" && sortedWeeks.length > 0) {
-    const oldest = sortedWeeks[sortedWeeks.length - 1];
-    const newest = sortedWeeks[0];
-    let fy = range?.fromYear ?? oldest.year;
-    let fw = range?.fromWeek ?? 1;
-    let ty = range?.toYear ?? newest.year;
-    let tw = range?.toWeek ?? 53;
-    if (fy * 100 + fw > ty * 100 + tw) {
-      [fy, fw, ty, tw] = [ty, tw, fy, fw];
-    }
-    const fromKey = fy * 100 + fw;
-    const toKey = ty * 100 + tw;
-    const matched = rawWeeks.filter((w) => {
-      const k = w.year * 100 + w.week;
-      return k >= fromKey && k <= toKey;
-    });
-    return {
-      includedWeekIds: new Set(matched.map((w) => w.id)),
-      releaseDateBounds: null,
-      meta: {
-        active: true,
-        mode: "weeks",
-        label: `${fy} 年第 ${fw} 週 至 ${ty} 年第 ${tw} 週`,
-        includedWeeksCount: matched.length,
-        weeks: sortedWeeks,
-        fromYear: fy,
-        fromWeek: fw,
-        toYear: ty,
-        toWeek: tw,
-      },
-    };
-  }
-
-  if (mode === "dates" && (range?.fromDate || range?.toDate)) {
-    let fd = range?.fromDate ?? "1900-01-01";
-    let td = range?.toDate ?? "2100-12-31";
-    if (fd > td) [fd, td] = [td, fd];
-    const fromMs = parseDateOnly(fd) ?? Date.UTC(1900, 0, 1);
-    const toMs = parseDateOnly(td) ?? Date.UTC(2100, 11, 31);
-    const yearStart = new Map<number, number>();
-    for (const y of yearRows) {
-      const ms = y.starts_on ? parseDateOnly(y.starts_on) : null;
-      if (ms !== null) yearStart.set(y.year, ms);
-    }
-    const matched = rawWeeks.filter((w) => {
-      const exact = w.starts_on ? parseDateOnly(w.starts_on) : null;
-      const fromYearStart = yearStart.has(w.year)
-        ? yearStart.get(w.year)! + (w.week - 1) * 7 * DAY_MS
-        : null;
-      const startMs = exact ?? fromYearStart ?? isoWeekStartMs(w.year, w.week);
-      const endMs = startMs + 6 * DAY_MS;
-      return endMs >= fromMs && startMs <= toMs;
-    });
-    return {
-      includedWeekIds: new Set(matched.map((w) => w.id)),
-      releaseDateBounds: null,
-      meta: {
-        active: true,
-        mode: "dates",
-        label: `${range?.fromDate ?? "最早"} 至 ${range?.toDate ?? "最新"}（上榜週期）`,
-        includedWeeksCount: matched.length,
-        weeks: sortedWeeks,
-        fromDate: range?.fromDate,
-        toDate: range?.toDate,
-      },
-    };
-  }
-
-  if (mode === "release" && (range?.fromDate || range?.toDate)) {
-    let fd = range?.fromDate ?? "1900-01-01";
-    let td = range?.toDate ?? "2100-12-31";
-    if (fd > td) [fd, td] = [td, fd];
-    return {
-      includedWeekIds: null,
-      releaseDateBounds: { from: fd, to: td },
-      meta: {
-        active: true,
-        mode: "release",
-        label: `${range?.fromDate ?? "最早"} 至 ${range?.toDate ?? "最新"}（派台日期）`,
-        includedWeeksCount: sortedWeeks.length,
-        weeks: sortedWeeks,
-        fromDate: range?.fromDate,
-        toDate: range?.toDate,
-      },
-    };
-  }
-
-  return {
-    includedWeekIds: null,
-    releaseDateBounds: null,
-    meta: {
-      active: false,
-      mode: "all",
-      label: "全部時間",
-      includedWeeksCount: sortedWeeks.length,
-      weeks: sortedWeeks,
-    },
-  };
-}
-
-export async function getSongs(range?: TimeRangeQuery): Promise<
+export async function getSongs(): Promise<
   | { status: "not-configured" } | { status: "empty" }
   | { status: "error"; message: string }
-  | { status: "ok"; songs: SongSummary[]; years: number[]; artists: string[]; timeRange: TimeRangeMeta }
+  | { status: "ok"; songs: SongSummary[]; years: number[]; artists: string[] }
 > {
   const supabase = getSupabase();
   if (!supabase) return { status: "not-configured" };
-  const [songsRes, rankingRes, weeksRes, yearRows] = await Promise.all([
-    (async () => {
-      const withCredits = await fetchAllRows<any>(supabase, (f, t) =>
-        supabase
-          .from("songs")
-          .select("id, title, collaborators, release_date, release_year, language, composer, lyricist, arranger, producer, artists:primary_artist_id(name, artist_type)")
-          .order("id")
-          .range(f, t),
-      );
-      if (!withCredits.error) return withCredits;
-      return fetchAllRows<any>(supabase, (f, t) =>
-        supabase
-          .from("songs")
-          .select("id, title, collaborators, release_date, release_year, language, artists:primary_artist_id(name, artist_type)")
-          .order("id")
-          .range(f, t),
-      );
-    })(),
-    fetchAllRows<any>(supabase, (f, t) =>
-      supabase
-        .from("weekly_ranking")
-        .select("week_id, song_id, total_points, champions, rank")
-        .order("week_id")
-        .order("song_id")
-        .range(f, t),
-    ),
-    (async () => {
-      const withStart = await fetchAllRows<any>(supabase, (f, t) =>
-        supabase.from("weeks").select("id, year, week, starts_on").order("id").range(f, t),
-      );
-      if (!withStart.error) return withStart;
-      return fetchAllRows<any>(supabase, (f, t) =>
-        supabase.from("weeks").select("id, year, week").order("id").range(f, t),
-      );
-    })(),
-    getYears(),
+  const [songsRes, rankingRes, weeksRes] = await Promise.all([
+    supabase.from("songs").select("id, title, collaborators, release_date, release_year, language, artists:primary_artist_id(name, artist_type)"),
+    supabase.from("weekly_ranking").select("week_id, song_id, total_points, champions, rank"),
+    supabase.from("weeks").select("id, year, week"),
   ]);
-  if (songsRes.error) return { status: "error", message: songsRes.error };
-  if (rankingRes.error) return { status: "error", message: rankingRes.error };
-  if (weeksRes.error) return { status: "error", message: weeksRes.error };
-  const songs = songsRes.rows;
+  if (songsRes.error) return { status: "error", message: songsRes.error.message };
+  if (rankingRes.error) return { status: "error", message: rankingRes.error.message };
+  if (weeksRes.error) return { status: "error", message: weeksRes.error.message };
+  const songs = songsRes.data ?? [];
   if (songs.length === 0) return { status: "empty" };
-
-  const { includedWeekIds, releaseDateBounds, meta: timeRange } = resolveTimeRange(
-    weeksRes.rows,
-    yearRows,
-    range,
-  );
-  const weekMap = new Map(weeksRes.rows.map((w: any) => [w.id, w]));
+  const weekMap = new Map((weeksRes.data ?? []).map((w: any) => [w.id, w]));
   type Agg = { points: number; champions: number; weekIds: Set<number>; years: Set<number>; bestRank: number | null; latestKey: number; latestYear: number | null; latestWeek: number | null; latestRank: number | null; latestPoints: number | null };
   const agg = new Map<number, Agg>();
-  for (const r of rankingRes.rows as any[]) {
-    if (includedWeekIds !== null && !includedWeekIds.has(r.week_id)) continue;
+  for (const r of (rankingRes.data ?? []) as any[]) {
     const w = weekMap.get(r.week_id); if (!w) continue;
     const a = agg.get(r.song_id) ?? { points: 0, champions: 0, weekIds: new Set(), years: new Set(), bestRank: null, latestKey: -1, latestYear: null, latestWeek: null, latestRank: null, latestPoints: null };
     // Official annual method: only weeks ranked in the joint Top 10 count.
@@ -380,39 +168,25 @@ export async function getSongs(range?: TimeRangeQuery): Promise<
     if (key > a.latestKey) { a.latestKey = key; a.latestYear = w.year; a.latestWeek = w.week; a.latestRank = r.rank; a.latestPoints = r.total_points; }
     agg.set(r.song_id, a);
   }
-  const summaries: SongSummary[] = (songs as any[])
-    .filter((s) => {
-      if (includedWeekIds !== null && !agg.has(s.id)) return false;
-      if (releaseDateBounds !== null) {
-        if (!s.release_date) return false;
-        const d = String(s.release_date).slice(0, 10);
-        if (d < releaseDateBounds.from || d > releaseDateBounds.to) return false;
-      }
-      return true;
-    })
-    .map((s) => {
-      const a = agg.get(s.id);
-      return {
-        id: s.id, title: s.title, artist: artistName(s.artists), collaborators: s.collaborators ?? null, artistType: artistTypeOf(s.artists),
-        years: a ? [...a.years].sort((x, y) => y - x) : [],
-        cumulativePoints: a?.points ?? 0, champions: a?.champions ?? 0,
-        weeksCharted: a?.weekIds.size ?? 0, bestRank: a?.bestRank ?? null,
-        latestYear: a?.latestYear ?? null, latestWeek: a?.latestWeek ?? null,
-        latestRank: a?.latestRank ?? null, latestPoints: a?.latestPoints ?? null,
-        releaseDate: s.release_date ?? null,
-        // Canonical release year; fallbacks keep pre-migration rows mapped.
-        releaseYear: s.release_year ?? (s.release_date ? Number(s.release_date.slice(0, 4)) : null)
-          ?? (a && a.years.size ? Math.min(...a.years) : null),
-        language: s.language ?? null,
-        composer: s.composer ?? null,
-        lyricist: s.lyricist ?? null,
-        arranger: s.arranger ?? null,
-        producer: s.producer ?? null,
-      };
-    });
+  const summaries: SongSummary[] = (songs as any[]).map((s) => {
+    const a = agg.get(s.id);
+    return {
+      id: s.id, title: s.title, artist: artistName(s.artists), collaborators: s.collaborators ?? null, artistType: artistTypeOf(s.artists),
+      years: a ? [...a.years].sort((x, y) => y - x) : [],
+      cumulativePoints: a?.points ?? 0, champions: a?.champions ?? 0,
+      weeksCharted: a?.weekIds.size ?? 0, bestRank: a?.bestRank ?? null,
+      latestYear: a?.latestYear ?? null, latestWeek: a?.latestWeek ?? null,
+      latestRank: a?.latestRank ?? null, latestPoints: a?.latestPoints ?? null,
+      releaseDate: s.release_date ?? null,
+      // Canonical release year; fallbacks keep pre-migration rows mapped.
+      releaseYear: s.release_year ?? (s.release_date ? Number(s.release_date.slice(0, 4)) : null)
+        ?? (a && a.years.size ? Math.min(...a.years) : null),
+      language: s.language ?? null,
+    };
+  });
   const years = [...new Set(summaries.map((s) => s.releaseYear).filter((y): y is number => y !== null))].sort((a, b) => b - a);
   const artists = [...new Set(summaries.map((s) => s.artist))].sort((a, b) => a.localeCompare(b, "zh-Hant"));
-  return { status: "ok", songs: summaries, years, artists, timeRange };
+  return { status: "ok", songs: summaries, years, artists };
 }
 
 export type SongDetail = {
@@ -428,12 +202,8 @@ export async function getSongDetail(id: number): Promise<
 > {
   const supabase = getSupabase();
   if (!supabase) return { status: "not-configured" };
-  let { data: song, error } = await supabase.from("songs")
-    .select("id, title, collaborators, release_date, release_year, language, composer, lyricist, arranger, producer, artists:primary_artist_id(name, artist_type)").eq("id", id).maybeSingle();
-  if (error && /composer|lyricist|arranger|producer|column/i.test(error.message)) {
-    ({ data: song, error } = await supabase.from("songs")
-      .select("id, title, collaborators, release_date, release_year, language, artists:primary_artist_id(name, artist_type)").eq("id", id).maybeSingle() as any);
-  }
+  const { data: song, error } = await supabase.from("songs")
+    .select("id, title, collaborators, release_date, release_year, language, artists:primary_artist_id(name, artist_type)").eq("id", id).maybeSingle();
   if (error) return { status: "error", message: error.message };
   if (!song) return { status: "not-found" };
   const [rankingRes, weeksRes] = await Promise.all([
@@ -473,10 +243,6 @@ export async function getSongDetail(id: number): Promise<
       ?? ((song as any).release_date ? Number(String((song as any).release_date).slice(0, 4)) : null)
       ?? (history.length ? Math.min(...history.map((h) => h.year)) : null),
     language: (song as any).language ?? null,
-    composer: (song as any).composer ?? null,
-    lyricist: (song as any).lyricist ?? null,
-    arranger: (song as any).arranger ?? null,
-    producer: (song as any).producer ?? null,
   };
   return { status: "ok", detail: { summary, history: history.map(({ weekId, ...h }) => h), latestCharts, latestYear: latest?.year ?? null, latestWeek: latest?.week ?? null } };
 }
@@ -537,86 +303,19 @@ export async function getRanking(year?: number, week?: number) {
   if (error) return { status: "error" as const, message: error.message, weeks, years };
   if (!ranking?.length) return { status: "empty" as const, week: { year: target.year, week: target.week }, weeks, years, requestedYear: year };
   const records = ranking as WeeklyRankingRecord[];
-  const songIds = records.map((r) => r.song_id);
-
-  // Determine previous ranked week chronologically before target
-  const targetKey = target.year * 100 + target.week;
-  const prevWeekRow = weeks.find(
-    (w) => (w.year * 100 + w.week) < targetKey && rankedWeekIds.has(w.id),
-  ) ?? null;
-  const weekKeyById = new Map(weeks.map((w) => [w.id, w.year * 100 + w.week]));
-
-  const [songsRes, prevRes, historyRes, entriesChartsRes] = await Promise.all([
-    supabase.from("songs")
-      .select("id, title, primary_artist_id, collaborators, artists:primary_artist_id(name)")
-      .in("id", songIds),
-    prevWeekRow
-      ? supabase.from("weekly_ranking").select("song_id, rank").eq("week_id", prevWeekRow.id)
-      : Promise.resolve({ data: [], error: null }),
-    supabase.from("weekly_ranking").select("song_id, week_id, rank").in("song_id", songIds),
-    supabase.from("chart_entries").select("chart_id").eq("week_id", target.id),
-  ]);
-  if (songsRes.error) return { status: "error" as const, message: songsRes.error.message, weeks, years };
-
+  const { data: songs, error: songError } = await supabase.from("songs")
+    .select("id, title, collaborators, artists:primary_artist_id(name)")
+    .in("id", records.map((r) => r.song_id));
+  if (songError) return { status: "error" as const, message: songError.message, weeks, years };
   const songMap = new Map<number, SongRecord>();
-  for (const s of (songsRes.data ?? []) as SongRecord[]) songMap.set(s.id, s);
-
-  const prevRankMap = new Map<number, number>();
-  for (const p of (prevRes.data ?? []) as { song_id: number; rank: number }[]) {
-    prevRankMap.set(p.song_id, p.rank);
-  }
-
-  const wocMap = new Map<number, number>();
-  const peakMap = new Map<number, number>();
-  for (const h of (historyRes.data ?? []) as { song_id: number; week_id: number; rank: number }[]) {
-    const wk = weekKeyById.get(h.week_id);
-    if (wk === undefined || wk > targetKey) continue;
-    wocMap.set(h.song_id, (wocMap.get(h.song_id) ?? 0) + 1);
-    const prevPeak = peakMap.get(h.song_id);
-    peakMap.set(h.song_id, prevPeak === undefined ? h.rank : Math.min(prevPeak, h.rank));
-  }
-
-  const submittedChartsCount = new Set(
-    ((entriesChartsRes.data ?? []) as { chart_id: number }[]).map((e) => e.chart_id),
-  ).size;
-
+  for (const s of (songs ?? []) as SongRecord[]) songMap.set(s.id, s);
   const rows: RankingRow[] = records.map((r) => {
     const song = songMap.get(r.song_id);
-    const prevRank = prevRankMap.get(r.song_id) ?? null;
-    const woc = wocMap.get(r.song_id) ?? 1;
-    const peakRank = peakMap.get(r.song_id) ?? r.rank;
-    const isNew = prevRank === null && woc <= 1;
-    const isReentry = prevRank === null && woc > 1;
-    const delta = prevRank !== null ? prevRank - r.rank : null;
-    return {
-      rank: r.rank,
-      songId: r.song_id,
-      artistId: song?.primary_artist_id ?? null,
-      title: song?.title ?? `#${r.song_id}`,
-      artist: artistName(song?.artists),
-      collaborators: song?.collaborators ?? null,
-      chartCount: r.chart_count,
-      champions: r.champions,
-      runnersUp: r.runners_up,
-      thirds: r.thirds,
-      totalPoints: r.total_points,
-      prevRank,
-      delta,
-      isNew,
-      isReentry,
-      weeksOnChart: woc,
-      peakRank,
-    };
+    return { rank: r.rank, title: song?.title ?? `#${r.song_id}`, artist: artistName(song?.artists),
+      collaborators: song?.collaborators ?? null, chartCount: r.chart_count, champions: r.champions,
+      runnersUp: r.runners_up, thirds: r.thirds, totalPoints: r.total_points };
   });
-  return {
-    status: "ok" as const,
-    week: { year: target.year, week: target.week },
-    prevWeek: prevWeekRow ? { year: prevWeekRow.year, week: prevWeekRow.week } : null,
-    submittedChartsCount,
-    rows,
-    weeks,
-    years,
-  };
+  return { status: "ok" as const, week: { year: target.year, week: target.week }, rows, weeks, years };
 }
 
 export async function getCharts() {
@@ -702,14 +401,13 @@ export type ArtistSummary = {
   bestRank: number | null;
 };
 
-async function loadArtistMappingData(range?: TimeRangeQuery) {
+async function loadArtistMappingData() {
   const supabase = getSupabase();
   if (!supabase) return { status: "not-configured" as const };
   // Paginated: weekly_ranking alone is well over the 1000-row cap, and a
   // truncated read would silently understate artist totals.
-  const [artistsRes, songsRes, linksRes, rankingRes, weeksRes, yearRows] = await Promise.all([
-    fetchAllRows<any>(supabase, (f, t) => supabase.from("artists")
-      .select("id, name, artist_type, debut_year").order("name").order("id").range(f, t)),
+  const [artistsRes, songsRes, linksRes, rankingRes] = await Promise.all([
+    fetchArtistsWithDebutYear(supabase),
     fetchAllRows<any>(supabase, (f, t) => supabase.from("songs")
       .select("id, title, primary_artist_id, collaborators, release_date, language")
       .order("title").order("id").range(f, t)),
@@ -718,21 +416,11 @@ async function loadArtistMappingData(range?: TimeRangeQuery) {
     fetchAllRows<any>(supabase, (f, t) => supabase.from("weekly_ranking")
       .select("week_id, song_id, total_points, champions, rank")
       .order("week_id").order("song_id").range(f, t)),
-    (async () => {
-      const withStart = await fetchAllRows<any>(supabase, (f, t) =>
-        supabase.from("weeks").select("id, year, week, starts_on").order("id").range(f, t));
-      if (!withStart.error) return withStart;
-      return fetchAllRows<any>(supabase, (f, t) =>
-        supabase.from("weeks").select("id, year, week").order("id").range(f, t));
-    })(),
-    getYears(),
   ]);
-  const err = artistsRes.error ?? songsRes.error ?? linksRes.error ?? rankingRes.error ?? weeksRes.error;
+  const err = artistsRes.error ?? songsRes.error ?? linksRes.error ?? rankingRes.error;
   if (err) return { status: "error" as const, message: err };
 
-  const { includedWeekIds, meta: timeRange } = resolveTimeRange(weeksRes.rows, yearRows, range);
-
-  const artists = artistsRes.rows as { id: number; name: string; artist_type: string | null; debut_year: number | null }[];
+  const artists = artistsRes.rows as { id: number; name: string; artist_type: string | null; debut_year?: number | null }[];
   const songs = songsRes.rows as {
     id: number; title: string; primary_artist_id: number;
     collaborators: string | null; release_date: string | null; language: string | null;
@@ -742,7 +430,6 @@ async function loadArtistMappingData(range?: TimeRangeQuery) {
   type Agg = { points: number; champions: number; weeks: number; bestRank: number | null };
   const agg = new Map<number, Agg>();
   for (const r of rankingRes.rows as any[]) {
-    if (includedWeekIds !== null && !includedWeekIds.has(r.week_id)) continue;
     const a = agg.get(r.song_id) ?? { points: 0, champions: 0, weeks: 0, bestRank: null };
     if (r.rank <= 10) a.points += r.total_points;
     if (r.rank === 1) a.champions += 1;
@@ -775,7 +462,6 @@ async function loadArtistMappingData(range?: TimeRangeQuery) {
       const role: ArtistSongRole | null =
         s.primary_artist_id === artist.id ? "lead" : featured.has(s.id) ? "featured" : null;
       if (!role) continue;
-      if (includedWeekIds !== null && !agg.has(s.id)) continue;
       const a = agg.get(s.id);
       mapped.push({
         id: s.id, title: s.title, role,
@@ -795,39 +481,33 @@ async function loadArtistMappingData(range?: TimeRangeQuery) {
       x.title.localeCompare(y.title, "zh-Hant"));
     mappedByArtist.set(artist.id, mapped);
   }
-  return { status: "ok" as const, artists, mappedByArtist, timeRange };
+  return { status: "ok" as const, artists, mappedByArtist };
 }
 
-export async function getArtists(range?: TimeRangeQuery) {
-  const data = await loadArtistMappingData(range);
+export async function getArtists() {
+  const data = await loadArtistMappingData();
   if (data.status !== "ok") return data;
-  const summaries: ArtistSummary[] = data.artists
-    .map((a) => {
-      const mapped = data.mappedByArtist.get(a.id) ?? [];
-      const ranks = mapped.map((s) => s.bestRank).filter((r): r is number => r !== null);
-      return {
-        id: a.id, name: a.name,
-        artistType: (["male", "female", "group", "mixed"].includes(a.artist_type ?? "")
-          ? a.artist_type : "unknown") as ArtistType,
-        debutYear: a.debut_year ?? null,
-        leadCount: mapped.filter((s) => s.role === "lead").length,
-        featuredCount: mapped.filter((s) => s.role === "featured").length,
-        songCount: mapped.length,
-        totalPoints: mapped.reduce((sum, s) => sum + s.creditedPoints, 0),
-        leadPoints: mapped.filter((s) => s.role === "lead")
-          .reduce((sum, s) => sum + s.creditedPoints, 0),
-        featuredPoints: mapped.filter((s) => s.role === "featured")
-          .reduce((sum, s) => sum + s.creditedPoints, 0),
-        bestRank: ranks.length ? Math.min(...ranks) : null,
-      };
-    })
-    .filter((a) => !data.timeRange.active || a.songCount > 0)
-    .sort((x, y) =>
-      data.timeRange.active
-        ? y.totalPoints - x.totalPoints || y.songCount - x.songCount || x.name.localeCompare(y.name, "zh-Hant")
-        : y.songCount - x.songCount || y.totalPoints - x.totalPoints || x.name.localeCompare(y.name, "zh-Hant"),
-    );
-  return { status: "ok" as const, artists: summaries, timeRange: data.timeRange };
+  const summaries: ArtistSummary[] = data.artists.map((a) => {
+    const mapped = data.mappedByArtist.get(a.id) ?? [];
+    const ranks = mapped.map((s) => s.bestRank).filter((r): r is number => r !== null);
+    return {
+      id: a.id, name: a.name,
+      artistType: (["male", "female", "group", "mixed"].includes(a.artist_type ?? "")
+        ? a.artist_type : "unknown") as ArtistType,
+      debutYear: a.debut_year ?? null,
+      leadCount: mapped.filter((s) => s.role === "lead").length,
+      featuredCount: mapped.filter((s) => s.role === "featured").length,
+      songCount: mapped.length,
+      totalPoints: mapped.reduce((sum, s) => sum + s.creditedPoints, 0),
+      leadPoints: mapped.filter((s) => s.role === "lead")
+        .reduce((sum, s) => sum + s.creditedPoints, 0),
+      featuredPoints: mapped.filter((s) => s.role === "featured")
+        .reduce((sum, s) => sum + s.creditedPoints, 0),
+      bestRank: ranks.length ? Math.min(...ranks) : null,
+    };
+  }).sort((x, y) => y.songCount - x.songCount || y.totalPoints - x.totalPoints ||
+    x.name.localeCompare(y.name, "zh-Hant"));
+  return { status: "ok" as const, artists: summaries };
 }
 
 export async function getArtistDetail(id: number) {
@@ -917,6 +597,17 @@ type StatsSong = {
 type StatsArtist = { id: number; name: string; artist_type: string | null; debut_year?: number | null };
 type StatsEntry = { week_id: number; chart_id: number; song_id: number; position: number; points: number };
 
+
+/** artists.debut_year may not exist until supabase/artist-debut-year.sql
+ *  runs; fall back to base columns so pages keep working (debutYear null). */
+async function fetchArtistsWithDebutYear(supabase: SupabaseClient) {
+  const withDebut = await fetchAllRows<any>(supabase, (f, t) => supabase.from("artists")
+    .select("id, name, artist_type, debut_year").order("name").order("id").range(f, t));
+  if (!withDebut.error) return withDebut;
+  return fetchAllRows<any>(supabase, (f, t) => supabase.from("artists")
+    .select("id, name, artist_type").order("name").order("id").range(f, t));
+}
+
 async function fetchAllRows<T>(
   supabase: SupabaseClient,
   build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
@@ -951,8 +642,7 @@ async function loadStatsBase(supabase: SupabaseClient) {
           .select("id, title, primary_artist_id, collaborators").range(f, t));
       return { ...baseOnly, creditsAvailable: false };
     })(),
-    fetchAllRows<StatsArtist>(supabase, (f, t) => supabase.from("artists")
-      .select("id, name, artist_type, debut_year").range(f, t)),
+    fetchArtistsWithDebutYear(supabase),
     fetchAllRows<any>(supabase, (f, t) => supabase.from("song_artists")
       .select("song_id, artist_id, role").range(f, t)),
   ]);
@@ -1730,293 +1420,13 @@ export async function getSubmissionTimetable() {
   }
 
   const anchor = entries.findIndex((e) => e.phase !== "past");
-  const upcomingAll = entries.filter((e) => e.phase !== "past");
-  const lastScheduledIdx = upcomingAll.reduce(
-    (last, e, idx) => (e.assigned.length > 0 ? idx : last),
-    -1,
-  );
-  const upcomingCount = Math.min(12, Math.max(4, lastScheduledIdx + 1));
   const startIdx = anchor === -1
     ? Math.max(0, entries.length - 10)
     : Math.max(0, anchor - 4);
-  const pastShown = anchor === -1 ? 0 : anchor - startIdx;
   return {
     status: "ok" as const,
     today: fmtDateOnly(today),
-    entries: entries.slice(startIdx, startIdx + Math.max(10, pastShown + upcomingCount)),
-    upcoming: upcomingAll.slice(0, upcomingCount),
+    entries: entries.slice(startIdx, startIdx + 10),
+    upcoming: entries.filter((e) => e.phase !== "past").slice(0, 4),
   };
 }
-
-// ---- Dashboard Overview ----
-
-export type DashboardChartChip = {
-  id: number;
-  name: string;
-  kind: string;
-  submitted: boolean;
-};
-
-export type DashboardData = {
-  week: WeekInfo;
-  prevWeek: WeekInfo | null;
-  rows: RankingRow[];
-  champion: RankingRow | null;
-  biggestClimber: RankingRow | null;
-  highestNewEntry: RankingRow | null;
-  newEntries: RankingRow[];
-  topClimbers: RankingRow[];
-  trend: WeeklyTrend;
-  submissionStatus: {
-    submittedCount: number;
-    missingCount: number;
-    assignedCount: number;
-    charts: DashboardChartChip[];
-  };
-  ytdTopSongs: {
-    songId: number;
-    title: string;
-    artist: string;
-    artistId: number | null;
-    totalPoints: number;
-    champions: number;
-  }[];
-  ytdTopArtists: {
-    artistId: number;
-    name: string;
-    totalPoints: number;
-    champions: number;
-  }[];
-  pendingSubmissionsCount: number;
-};
-
-export async function getDashboardData(): Promise<
-  | { status: "not-configured" }
-  | { status: "empty" }
-  | { status: "error"; message: string }
-  | { status: "ok"; data: DashboardData }
-> {
-  const supabase = getSupabase();
-  if (!supabase) return { status: "not-configured" };
-
-  const rankingRes = await getRanking();
-  if (rankingRes.status === "not-configured") return { status: "not-configured" };
-  if (rankingRes.status === "error") return { status: "error", message: rankingRes.message };
-  if (rankingRes.status === "empty") return { status: "empty" };
-
-  const { week, prevWeek, rows, weeks } = rankingRes;
-  const targetWeekRow = weeks.find((w) => w.year === week.year && w.week === week.week);
-  const top5 = rows.slice(0, 5).filter((r): r is RankingRow & { songId: number } => r.songId !== undefined);
-  const top5Ids = top5.map((r) => r.songId);
-
-  const weeksInYear = weeks
-    .filter((w) => w.year === week.year)
-    .sort((a, b) => a.week - b.week);
-  const yearWeekIds = weeksInYear.map((w) => w.id);
-
-  // Recent 8 weeks up to and including target week for sparkline/trend
-  const targetKey = week.year * 100 + week.week;
-  const recentWeeks = weeks
-    .filter((w) => w.year * 100 + w.week <= targetKey)
-    .slice(0, 8)
-    .reverse();
-  const recentWeekIds = recentWeeks.map((w) => w.id);
-
-  const [chartsRes, wcRes, entriesRes, trendRankRes, ytdRankRes, pendingRes] = await Promise.all([
-    supabase
-      .from("charts")
-      .select("id, name, kind, active, year")
-      .eq("year", week.year)
-      .order("name"),
-    targetWeekRow
-      ? supabase.from("week_charts").select("chart_id, submitted").eq("week_id", targetWeekRow.id)
-      : Promise.resolve({ data: [], error: null }),
-    targetWeekRow
-      ? supabase.from("chart_entries").select("chart_id").eq("week_id", targetWeekRow.id)
-      : Promise.resolve({ data: [], error: null }),
-    top5Ids.length > 0 && recentWeekIds.length > 0
-      ? supabase
-          .from("weekly_ranking")
-          .select("week_id, song_id, total_points")
-          .in("song_id", top5Ids)
-          .in("week_id", recentWeekIds)
-      : Promise.resolve({ data: [], error: null }),
-    yearWeekIds.length > 0
-      ? fetchAllRows<{ week_id: number; song_id: number; total_points: number; rank: number }>(
-          supabase,
-          (f, t) =>
-            supabase
-              .from("weekly_ranking")
-              .select("week_id, song_id, total_points, rank")
-              .in("week_id", yearWeekIds)
-              .lte("rank", 10)
-              .range(f, t),
-        )
-      : Promise.resolve({ rows: [] as { week_id: number; song_id: number; total_points: number; rank: number }[] }),
-    supabase
-      .from("chart_submissions")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "pending"),
-  ]);
-
-  // Submission status for current week
-  const yearCharts = (chartsRes.data ?? []) as { id: number; name: string; kind: string; active: boolean }[];
-  const submittedIds = new Set<number>();
-  const assignedIds = new Set<number>();
-  for (const wc of (wcRes.data ?? []) as { chart_id: number; submitted: boolean }[]) {
-    assignedIds.add(wc.chart_id);
-    if (wc.submitted) submittedIds.add(wc.chart_id);
-  }
-  for (const e of (entriesRes.data ?? []) as { chart_id: number }[]) {
-    assignedIds.add(e.chart_id);
-    submittedIds.add(e.chart_id);
-  }
-  const activeCharts = yearCharts.filter((c) => c.active || assignedIds.has(c.id));
-  const chartChips: DashboardChartChip[] = activeCharts
-    .filter((c) => assignedIds.has(c.id) || c.kind === "regular")
-    .map((c) => ({
-      id: c.id,
-      name: c.name,
-      kind: c.kind,
-      submitted: submittedIds.has(c.id),
-    }))
-    .sort((a, b) => Number(a.submitted) - Number(b.submitted) || a.name.localeCompare(b.name, "zh-Hant"));
-
-  const submittedCount = chartChips.filter((c) => c.submitted).length;
-  const missingCount = chartChips.length - submittedCount;
-
-  // Trend series for current Top 5 over recent 8 weeks
-  const trendWeekIndex = new Map(recentWeeks.map((w, i) => [w.id, i]));
-  const pointsBySong = new Map<number, number[]>();
-  for (const r of (trendRankRes.data ?? []) as { week_id: number; song_id: number; total_points: number }[]) {
-    const idx = trendWeekIndex.get(r.week_id);
-    if (idx === undefined) continue;
-    const arr = pointsBySong.get(r.song_id) ?? new Array(recentWeeks.length).fill(0);
-    arr[idx] = r.total_points;
-    pointsBySong.set(r.song_id, arr);
-  }
-  const trend: WeeklyTrend = {
-    weeks: recentWeeks.map((w) => ({ year: w.year, week: w.week })),
-    series: top5.map((r) => ({
-      songId: r.songId,
-      title: r.title,
-      artist: r.artist,
-      points: pointsBySong.get(r.songId) ?? new Array(recentWeeks.length).fill(0),
-    })),
-  };
-
-  // YTD Top 5 songs & artists (official Top-10-weeks points)
-  const ytdSongAgg = new Map<number, { points: number; champions: number }>();
-  for (const r of ytdRankRes.rows) {
-    const cur = ytdSongAgg.get(r.song_id) ?? { points: 0, champions: 0 };
-    cur.points += r.total_points;
-    if (r.rank === 1) cur.champions += 1;
-    ytdSongAgg.set(r.song_id, cur);
-  }
-
-  const ytdSongIds = [...ytdSongAgg.keys()];
-  let ytdTopSongs: DashboardData["ytdTopSongs"] = [];
-  let ytdTopArtists: DashboardData["ytdTopArtists"] = [];
-
-  if (ytdSongIds.length > 0) {
-    const [ytdSongsRes, linksRes, artistsRes] = await Promise.all([
-      supabase
-        .from("songs")
-        .select("id, title, primary_artist_id, collaborators")
-        .in("id", ytdSongIds),
-      supabase
-        .from("song_artists")
-        .select("song_id, artist_id, role")
-        .in("song_id", ytdSongIds),
-      fetchAllRows<{ id: number; name: string }>(supabase, (f, t) =>
-        supabase.from("artists").select("id, name").range(f, t),
-      ),
-    ]);
-    const artistMap = new Map(artistsRes.rows.map((a) => [a.id, a.name]));
-    const songsList = (ytdSongsRes.data ?? []) as {
-      id: number;
-      title: string;
-      primary_artist_id: number;
-      collaborators: string | null;
-    }[];
-    const songInfoMap = new Map(songsList.map((s) => [s.id, s]));
-
-    ytdTopSongs = [...ytdSongAgg.entries()]
-      .map(([songId, a]) => {
-        const s = songInfoMap.get(songId);
-        return {
-          songId,
-          title: s?.title ?? `#${songId}`,
-          artist: s ? (artistMap.get(s.primary_artist_id) ?? "—") : "—",
-          artistId: s?.primary_artist_id ?? null,
-          totalPoints: a.points,
-          champions: a.champions,
-        };
-      })
-      .sort((a, b) => b.totalPoints - a.totalPoints || b.champions - a.champions)
-      .slice(0, 5);
-
-    const featuredBySong = new Map<number, Set<number>>();
-    for (const l of (linksRes.data ?? []) as { song_id: number; artist_id: number; role: string }[]) {
-      if (l.role === "primary") continue;
-      const set = featuredBySong.get(l.song_id) ?? new Set<number>();
-      set.add(l.artist_id);
-      featuredBySong.set(l.song_id, set);
-    }
-    const artistAgg = new Map<number, { points: number; champions: number }>();
-    const addArtist = (artistId: number, pts: number, champs: number) => {
-      const cur = artistAgg.get(artistId) ?? { points: 0, champions: 0 };
-      cur.points += pts;
-      cur.champions += champs;
-      artistAgg.set(artistId, cur);
-    };
-    for (const [songId, a] of ytdSongAgg.entries()) {
-      const s = songInfoMap.get(songId);
-      if (!s) continue;
-      addArtist(s.primary_artist_id, a.points, a.champions);
-      for (const fid of featuredBySong.get(songId) ?? []) {
-        if (fid !== s.primary_artist_id) addArtist(fid, a.points / 2, a.champions);
-      }
-    }
-    ytdTopArtists = [...artistAgg.entries()]
-      .map(([artistId, a]) => ({
-        artistId,
-        name: artistMap.get(artistId) ?? `#${artistId}`,
-        totalPoints: a.points,
-        champions: a.champions,
-      }))
-      .sort((a, b) => b.totalPoints - a.totalPoints || b.champions - a.champions)
-      .slice(0, 5);
-  }
-
-  const topClimbers = [...rows]
-    .filter((r) => typeof r.delta === "number" && r.delta > 0)
-    .sort((a, b) => (b.delta ?? 0) - (a.delta ?? 0) || a.rank - b.rank)
-    .slice(0, 5);
-  const newEntries = rows.filter((r) => r.isNew).slice(0, 6);
-
-  return {
-    status: "ok",
-    data: {
-      week,
-      prevWeek,
-      rows,
-      champion: rows[0] ?? null,
-      biggestClimber: topClimbers[0] ?? null,
-      highestNewEntry: newEntries[0] ?? null,
-      newEntries,
-      topClimbers,
-      trend,
-      submissionStatus: {
-        submittedCount,
-        missingCount,
-        assignedCount: chartChips.length,
-        charts: chartChips,
-      },
-      ytdTopSongs,
-      ytdTopArtists,
-      pendingSubmissionsCount: pendingRes.error ? 0 : (pendingRes.count ?? 0),
-    },
-  };
-}
-
