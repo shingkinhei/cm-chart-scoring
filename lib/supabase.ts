@@ -1112,6 +1112,7 @@ export type RotatingChartRef = {
 };
 export type RotatingWeekRow = {
   week: number;
+  startsOn: string | null;
   assigned: RotatingChartRef[];
   submitted: RotatingChartRef[];
   missing: RotatingChartRef[];
@@ -1130,8 +1131,13 @@ export async function getRotatingSchedule(yearParam?: number) {
   const supabase = getSupabase();
   if (!supabase) return { status: "not-configured" as const };
   const [weeksRes, chartsRes, weekChartsRes, entriesRes, yearRows] = await Promise.all([
-    fetchAllRows<any>(supabase, (f, t) =>
-      supabase.from("weeks").select("id, year, week").range(f, t)),
+    (async () => {
+      const withStart = await fetchAllRows<any>(supabase, (f, t) =>
+        supabase.from("weeks").select("id, year, week, starts_on").range(f, t));
+      if (!withStart.error) return withStart;
+      return fetchAllRows<any>(supabase, (f, t) =>
+        supabase.from("weeks").select("id, year, week").range(f, t));
+    })(),
     fetchAllRows<any>(supabase, (f, t) =>
       supabase.from("charts")
         .select("id, name, owner_name, kind, active, year, form_active_date, to_active_date")
@@ -1192,7 +1198,7 @@ export async function getRotatingSchedule(yearParam?: number) {
       if (s === "submitted") submitted.push(ref(c));
       if (s === "missing") missing.push(ref(c));
     }
-    return { week: w.week, assigned, submitted, missing, statusByChart };
+    return { week: w.week, startsOn: (w as { starts_on?: string | null }).starts_on ?? null, assigned, submitted, missing, statusByChart };
   });
 
   const histories: RotatingChartHistory[] = chartsInYear.map((c) => {
@@ -1230,5 +1236,185 @@ export async function getRotatingSchedule(yearParam?: number) {
       submitted: histories.reduce((s, h) => s + h.submittedCount, 0),
       missing: histories.reduce((s, h) => s + h.missingCount, 0),
     },
+  };
+}
+
+
+// ---- 交榜分配時間表 ----
+// Timetable around today (Asia/Hong_Kong): recent weeks, current week and
+// upcoming weeks. Period dates come from weeks.starts_on (+6 days), else
+// years.starts_on offset, else ISO-week approximation (marked approx).
+// There is no separate deadline column, so the deadline shown is the
+// last day of the week period. Future weeks with no week_charts
+// allocation (including synthetic weeks after the latest recorded week)
+// show the rotating pool instead: active rotating charts whose active
+// dates cover the period.
+
+export type TimetablePhase = "past" | "current" | "upcoming";
+export type TimetableChartStatus = "submitted" | "missing" | "pending";
+export type TimetableEntry = {
+  year: number; week: number;
+  startsOn: string; endsOn: string; approx: boolean;
+  phase: TimetablePhase;
+  /** days from today (HKT) to period end; negative = already passed */
+  daysToDeadline: number;
+  /** week row exists in DB (false = projected future week) */
+  recorded: boolean;
+  assigned: { chart: RotatingChartRef; status: TimetableChartStatus }[];
+  /** rotating pool shown when allocation is not yet known */
+  pool: RotatingChartRef[];
+};
+
+const DAY_MS = 86400000;
+function parseDateOnly(value: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (!m) return null;
+  return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+}
+function fmtDateOnly(ms: number): string {
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+}
+function todayHktMs(): number {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Hong_Kong", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(new Date());
+  return parseDateOnly(parts) ?? Date.now();
+}
+function isoWeekStartMs(year: number, week: number): number {
+  const jan4 = Date.UTC(year, 0, 4);
+  const dow = (new Date(jan4).getUTCDay() + 6) % 7; // Monday = 0
+  return jan4 - dow * DAY_MS + (week - 1) * 7 * DAY_MS;
+}
+
+export async function getSubmissionTimetable() {
+  const supabase = getSupabase();
+  if (!supabase) return { status: "not-configured" as const };
+  const [weeksRes, chartsRes, weekChartsRes, entriesRes, yearRows] = await Promise.all([
+    (async () => {
+      const withStart = await fetchAllRows<any>(supabase, (f, t) =>
+        supabase.from("weeks").select("id, year, week, starts_on").range(f, t));
+      if (!withStart.error) return withStart;
+      return fetchAllRows<any>(supabase, (f, t) =>
+        supabase.from("weeks").select("id, year, week").range(f, t));
+    })(),
+    fetchAllRows<any>(supabase, (f, t) =>
+      supabase.from("charts")
+        .select("id, name, owner_name, kind, active, year, form_active_date, to_active_date")
+        .eq("kind", "rotating").range(f, t)),
+    fetchAllRows<any>(supabase, (f, t) =>
+      supabase.from("week_charts").select("week_id, chart_id, submitted").range(f, t)),
+    fetchAllRows<any>(supabase, (f, t) =>
+      supabase.from("chart_entries").select("week_id, chart_id").range(f, t)),
+    getYears(),
+  ]);
+  const error = weeksRes.error ?? chartsRes.error ?? weekChartsRes.error ?? entriesRes.error;
+  if (error) return { status: "error" as const, message: error };
+
+  const today = todayHktMs();
+  const rotating = chartsRes.rows as ChartRow[];
+  const chartById = new Map(rotating.map((c) => [c.id, c]));
+  const ref = (c: ChartRow): RotatingChartRef => ({
+    id: c.id, name: c.name, owner: c.owner_name, active: c.active,
+    formActiveDate: c.form_active_date, toActiveDate: c.to_active_date,
+  });
+  const yearStart = new Map<number, number>();
+  for (const y of yearRows) {
+    const ms = y.starts_on ? parseDateOnly(y.starts_on) : null;
+    if (ms !== null) yearStart.set(y.year, ms);
+  }
+
+  type RawWeek = { id: number; year: number; week: number; starts_on?: string | null };
+  const submittedKeys = new Set<string>();
+  const assignedByWeek = new Map<number, Set<number>>();
+  for (const wc of weekChartsRes.rows as { week_id: number; chart_id: number; submitted: boolean }[]) {
+    if (!chartById.has(wc.chart_id)) continue;
+    (assignedByWeek.get(wc.week_id) ??
+      assignedByWeek.set(wc.week_id, new Set()).get(wc.week_id)!).add(wc.chart_id);
+    if (wc.submitted) submittedKeys.add(`${wc.week_id}:${wc.chart_id}`);
+  }
+  for (const e of entriesRes.rows as { week_id: number; chart_id: number }[]) {
+    if (!chartById.has(e.chart_id)) continue;
+    (assignedByWeek.get(e.week_id) ??
+      assignedByWeek.set(e.week_id, new Set()).get(e.week_id)!).add(e.chart_id);
+    submittedKeys.add(`${e.week_id}:${e.chart_id}`);
+  }
+
+  const poolFor = (year: number, startMs: number, endMs: number): RotatingChartRef[] => {
+    const yearsWithCharts = [...new Set(rotating.map((c) => c.year))].sort((a, b) => a - b);
+    const poolYear = yearsWithCharts.includes(year)
+      ? year
+      : ([...yearsWithCharts].reverse().find((y) => y < year) ?? yearsWithCharts[0]);
+    return rotating
+      .filter((c) => c.year === poolYear && c.active)
+      .filter((c) => {
+        const from = c.form_active_date ? parseDateOnly(c.form_active_date) : null;
+        const to = c.to_active_date ? parseDateOnly(c.to_active_date) : null;
+        return (from === null || from <= endMs) && (to === null || to >= startMs);
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, "zh-Hant"))
+      .map(ref);
+  };
+
+  const makeEntry = (
+    year: number, week: number, startMs: number, approx: boolean,
+    recorded: boolean, weekId: number | null,
+  ): TimetableEntry => {
+    const endMs = startMs + 6 * DAY_MS;
+    const phase: TimetablePhase =
+      today < startMs ? "upcoming" : today > endMs ? "past" : "current";
+    const assignedIds = weekId !== null ? [...(assignedByWeek.get(weekId) ?? [])] : [];
+    const assigned = assignedIds
+      .map((id) => chartById.get(id)!)
+      .sort((a, b) => a.name.localeCompare(b.name, "zh-Hant"))
+      .map((c) => ({
+        chart: ref(c),
+        status: (submittedKeys.has(`${weekId}:${c.id}`)
+          ? "submitted"
+          : phase === "past" ? "missing" : "pending") as TimetableChartStatus,
+      }));
+    return {
+      year, week,
+      startsOn: fmtDateOnly(startMs), endsOn: fmtDateOnly(endMs), approx,
+      phase, daysToDeadline: Math.round((endMs - today) / DAY_MS),
+      recorded, assigned,
+      pool: assigned.length === 0 && phase !== "past"
+        ? poolFor(year, startMs, endMs) : [],
+    };
+  };
+
+  const entries: TimetableEntry[] = (weeksRes.rows as RawWeek[]).map((w) => {
+    const exact = w.starts_on ? parseDateOnly(w.starts_on) : null;
+    const fromYear = yearStart.has(w.year)
+      ? yearStart.get(w.year)! + (w.week - 1) * 7 * DAY_MS : null;
+    const startMs = exact ?? fromYear ?? isoWeekStartMs(w.year, w.week);
+    return makeEntry(w.year, w.week, startMs, exact === null, true, w.id);
+  }).sort((a, b) => a.startsOn.localeCompare(b.startsOn) || a.year - b.year || a.week - b.week);
+
+  // Project upcoming weeks after the latest recorded week until at
+  // least 4 current/upcoming entries exist (allocation unknown -> pool).
+  let guard = 0;
+  while (
+    entries.filter((e) => e.phase !== "past").length < 4 && guard < 8
+  ) {
+    guard += 1;
+    const last = entries[entries.length - 1];
+    const baseMs = last ? parseDateOnly(last.endsOn)! + DAY_MS : today;
+    let year = last ? last.year : new Date(today).getUTCFullYear();
+    let week = last ? last.week + 1 : 1;
+    if (week > 52) { year += 1; week = 1; }
+    entries.push(makeEntry(year, week, baseMs, true, false, null));
+  }
+
+  const anchor = entries.findIndex((e) => e.phase !== "past");
+  const startIdx = anchor === -1
+    ? Math.max(0, entries.length - 10)
+    : Math.max(0, anchor - 4);
+  return {
+    status: "ok" as const,
+    today: fmtDateOnly(today),
+    entries: entries.slice(startIdx, startIdx + 10),
+    upcoming: entries.filter((e) => e.phase !== "past").slice(0, 4),
   };
 }

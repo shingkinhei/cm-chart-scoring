@@ -44,7 +44,11 @@ function weekPeriodLabel(year: number | null, week: number, weeks: Week[]): stri
   return `${year} 年第 ${week} 週（約 ${fmtDate(monday)} 至 ${fmtDate(sunday)}）`;
 }
 
-export default function SubmitClient() {
+export default function SubmitClient({
+  initialYear, initialWeek, initialChartId,
+}: {
+  initialYear?: number; initialWeek?: number; initialChartId?: number;
+} = {}) {
   const supabase = useMemo(() => getSupabase(), []);
   const [session, setSession] = useState<Session | null>(null);
   const [charts, setCharts] = useState<Chart[]>([]);
@@ -73,8 +77,11 @@ export default function SubmitClient() {
   const isAdmin = session?.user.email === ADMIN_EMAIL;
   const chart = charts.find((c) => c.id === chartId) ?? null;
   const yearOptions = useMemo(
-    () => [...new Set([...weeks.map((w) => w.year), ...charts.map((c) => c.year)])].sort((a, b) => b - a),
-    [weeks, charts],
+    () => [...new Set([
+      ...weeks.map((w) => w.year), ...charts.map((c) => c.year),
+      ...(initialYear ? [initialYear] : []),
+    ])].sort((a, b) => b - a),
+    [weeks, charts, initialYear],
   );
   const chartsInYear = charts.filter((c) => year === null || c.year === year);
   const artistName = useCallback(
@@ -100,15 +107,28 @@ export default function SubmitClient() {
           .order("year", { ascending: false }).order("week", { ascending: false }).range(0, 9999);
         loadedWeeks = (retry.data ?? []) as Week[];
       }
-      setCharts((chartsRes.data ?? []) as Chart[]);
+      const loadedCharts = (chartsRes.data ?? []) as Chart[];
+      setCharts(loadedCharts);
+      if (initialChartId) {
+        const c = loadedCharts.find((x) => x.id === initialChartId);
+        if (c) {
+          setChartId(c.id);
+          if (c.owner_name) setOwnerName((prev) => prev || c.owner_name!);
+          if (!initialYear) setYear(c.year);
+        }
+      }
       setWeeks(loadedWeeks);
       setArtists((artistsRes.data ?? []) as Artist[]);
       setSongs((songsRes.data ?? []) as Song[]);
       const latest = loadedWeeks[0];
-      if (latest) { setYear(latest.year); setWeek(latest.week); }
+      if (initialYear) setYear(initialYear);
+      else if (latest && !initialChartId) setYear(latest.year);
+      if (initialWeek) setWeek(initialWeek);
+      else if (latest) setWeek(latest.week);
       if (chartsRes.error) setError(`讀取榜單失敗：${chartsRes.error.message}`);
     })();
     return () => sub.subscription.unsubscribe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supabase]);
 
   // Candidate songs: distinct songs charted in the selected week and the

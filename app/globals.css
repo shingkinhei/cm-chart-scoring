@@ -204,3 +204,16 @@ table.rotating-matrix th, table.rotating-matrix td { white-space: nowrap; }
 .rotating-submitted { color: #7ee2a0; }
 .rotating-missing { color: var(--accent-2); font-weight: 700; }
 .rotating-not-assigned { color: var(--muted); }
+
+/* Submission timetable */
+table.timetable td { vertical-align: top; }
+.timetable-week { white-space: nowrap; }
+.timetable-dates { font-size: 0.85rem; font-weight: 400; margin-top: 2px; }
+.timetable-current td { background: rgba(126, 226, 160, 0.07); }
+.timetable-chips { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.timetable-chip { white-space: nowrap; }
+.timetable-summary { white-space: nowrap; }
+@media (max-width: 640px) {
+  .timetable-week { white-space: normal; }
+  .timetable-chip { white-space: normal; }
+}

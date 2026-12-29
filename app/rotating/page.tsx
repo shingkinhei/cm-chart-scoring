@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getRotatingSchedule, type RotatingStatus } from "@/lib/supabase";
+import SubmissionTimetable from "@/app/components/SubmissionTimetable";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +34,7 @@ export default async function RotatingPage({
         「已交」以交榜紀錄或已有入榜資料為準；獲分配但未交係「欠交」；
         冇紀錄即嗰週「未分配」。
       </p>
+      <SubmissionTimetable />
       {result.status === "not-configured" && (
         <div className="notice"><p>尚未接駁 Supabase。</p></div>
       )}
@@ -90,7 +92,14 @@ export default async function RotatingPage({
                   <tbody>
                     {[...result.weekRows].reverse().map((row) => (
                       <tr key={row.week}>
-                        <td className="song-title">第 {row.week} 週</td>
+                        <td className="song-title">
+                          第 {row.week} 週
+                          {row.startsOn && (
+                            <div className="muted timetable-dates">
+                              {row.startsOn.slice(5).replace("-", "月")}日開始
+                            </div>
+                          )}
+                        </td>
                         {result.charts.map((c) => {
                           const s = row.statusByChart[c.id] ?? "not-assigned";
                           return (
