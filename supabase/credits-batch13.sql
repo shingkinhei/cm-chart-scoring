@@ -1,0 +1,45 @@
+-- Credits batch13: researched 2026-12-29 (KKBOX/JOOX/official YouTube MV descriptions/Wikipedia), / separated, null=unknown/confident only
+-- Source slice: /songs lines 0-520 (神愛世人/鄧小巧 to 實物落差協會/曾傲棐), 127 missing-credit rows; 38 verified below, 89 omitted rather than guessed.
+-- Note: independent second pass over the top slice; rows overlap credits-batch7.sql (lines 0-550), check before running both.
+with v(title,artist,lyricist,composer,arranger,producer) as (values
+('我們都(可以)是天使','謝雅兒','林夕','林家謙','林家謙','林家謙'),
+('天下無敵','陳健安','Oscar','陳健安/葉澍暉','葉澍暉','陳健安/葉澍暉'),
+('戀愛腦之死','陳健安','Oscar','陳健安/賴映彤','賴映彤','陳健安/賴映彤'),
+('枇杷','黃妍','雷暐樂','黃妍/Daniel Toh','Daniel Toh','Daniel Toh'),
+('物無類聚','Kendy Suen','周耀輝','Kendy Suen','Kendy Suen/ziti@code/gill@code/makaa@code/J1M3','Kendy Suen'),
+('Colors in the Air 原色','炎明熹','James Wu','James Wu/Psyche Ng','James Wu','Edward Chan'),
+('外向型憂鬱人格','鄧小巧','鄧小巧','Kudos Lam','黃兆銘','黃兆銘'),
+('戲一場','鄧麗欣','Oscar','林家謙','蘇道哲','蘇道哲'),
+('存活','泳兒','Oscar','Eagle Chan','蔡德才','蔡德才'),
+('課題分離','陳健安','Oscar','陳健安','賴映彤','賴映彤/陳健安'),
+('舊酒新瓶','陳柏宇','小克','Edwin Tong/張澤浩','張澤浩/Edwin Tong@emp','Edward Chan/Edwin Tong@emp'),
+('時光之灰','Pandora','小克/Anakin Foo','Pandora','Pandora','Pandora/舒文'),
+('成日受傷的女人','Serrini','梁嘉茵','黃丹儀','葉彥廷','葉彥廷'),
+('Break Me Down','馮允謙','周耀輝','馮允謙','葉澍暉','周錫漢'),
+('填詞魂','謝雅兒','黃綺琳','謝雅兒','王建威','謝雅兒/王建威'),
+('太平門','RubberBand','RubberBand/Tim Lui','RubberBand','RubberBand/雷柏熹','RubberBand/雷柏熹'),
+('我很不愛你','陳健安','Oscar','馮穎琪','Perry Lau','賴映彤/陳健安'),
+('Let go','Nancy Kwai','甄敏延','齊樂平/甄敏延','Patrick Yip','徐浩'),
+('給你一隻大口仔','蘇雅琳','蘇雅琳','唐紹崴 $$uperCandy/Dena 張粹方/Jovany Javier','Mike Orange','Mike Orange'),
+('盲盒','鄭秀文','黃綺琳','Howie@Dear Jane','Goro Wong','蔡德才'),
+('Allô! Marie-Claude!','何韻詩','何韻詩/方迦南','何韻詩','蔡德才','黃耀明/蔡德才/何韻詩'),
+('你快樂嗎','李幸倪','徐浩','徐浩','徐浩/黃兆銘','徐浩'),
+('瘋子','The Hertz','Him Hui','Him Hui/Herman','The Hertz','The Hertz'),
+('天與地的距離','麥浚龍','周耀輝','Bert','孔奕佳/Kairos Sou','麥浚龍/Bert'),
+('急口令','陳宗澤','黃偉文','澤日生','蘇道哲','蘇道哲'),
+('愛已過去','留香瓊','留香瓊','留香瓊','Perry Lau','Perry Lau'),
+('La Vida','VIVA','T-Rexx/VALC','李宥熺/T-Ma/MAIA 慶孫','JONO','T-Ma'),
+('溝之口 沒有 藤井風','Gordon Flanders','黃偉文','Gordon Flanders/PLAYGROUND','PLAYGROUND/Gordon Flanders','Gordon Flanders/PLAYGROUND'),
+('粉紅泡泡防護罩','Pandora','Oscar','Pandora','Pandora','Pandora/舒文'),
+('木木木','邱彥筒','王樂儀/邱彥筒','Diiton滴燙/邱彥筒','Diiton滴燙','Diiton滴燙'),
+('我的世界不只有你','黃明德','王澄晞','黃明德','Lee Ching/Adrian Chan/黃明德','Adrian Chan'),
+('Ride It Out','泳兒','陳詠謙','Pandora','Pandora','Pandora'),
+('Last Dance','iii','周耀輝','iii','Perry Lau/iii','Perry Lau/iii'),
+('半空','留香瓊','留香瓊','留香瓊','Perry Lau','Perry Lau'),
+('快照','陳柏宇','雷暐樂','馮允謙','Kudos Lam','Edward Chan'),
+('白髮齊眉','鄧小巧','鄧小巧','馮穎琪','徐浩/黃兆銘','徐浩'),
+('黑玻璃','洪嘉豪','陳詠謙','Hans陳思翰','Hans陳思翰/Larry Wong','Larry Wong'),
+('Chosen Family','COLLAR','黃偉文','Goro Wong','Goro Wong','Goro Wong/謝國維')
+) update songs s set lyricist=coalesce(v.lyricist,s.lyricist),composer=coalesce(v.composer,s.composer),arranger=coalesce(v.arranger,s.arranger),producer=coalesce(v.producer,s.producer)
+from v join artists a on a.name=v.artist where s.title=v.title and s.primary_artist_id=a.id;
+select count(*) filter (where lyricist is not null) lyricist_filled, count(*) total from songs;
