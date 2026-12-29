@@ -125,3 +125,45 @@
 -- 極美樂團, 熱血躺平族, 鄧百亨, 鄧卓林, 鍾說, b e c k y 碧琪,
 -- Eagle Chan, K 瘋暴, POMATO, 米爺, 楊雅文, plus all collab-combo rows
 -- in section B.
+--
+-- =====================================================================
+-- F. Batch 3 (2026-12-29): remaining 144 handled, proposed merges
+-- =====================================================================
+-- data3 fills 133/144 (expect 593/604). Conventions: actors/feat-only =
+-- first released song year; obscure indie = first release; collab-combo
+-- rows = earliest named performer incl. feat. (provisional, see below);
+-- JFFT=2021 / POMATO=2020 / 小薯茄=2020 = first group song, not channel
+-- founding; 汪明荃=1969 (singing/records, not 1966 acting training).
+-- Still NULL (11, truly unknown): 米雪 / 趙雅芝 (neither has a singer
+-- debut), 高嘉瑜 (no released song; possibly politician namesake),
+-- CATRINA, FLAT 550, HLau, Timberlake Nowhere, Timberlakenothere,
+-- Tune In, TUT, YUTA (identity ambiguous), b e c k y 碧琪.
+--
+-- Proposed merges (need Shing confirmation; scores change):
+-- 1. feat./ft. combo rows -> primary + featured song_artists links,
+--    delete combo artist row: 林暐竣 Feat. 孫詠嵐, CY Leo ft. Bernard
+--    Chan, Gordon Flanders (feat. 張天賦), 張天賦 (feat. Novel Fergus),
+--    張蔓姿 (feat. 4BOUT), 馮允謙(feat. Serrini), 鄭秀文 feat. 尖東夜王
+--    (尖東夜王 = film-cast ensemble, do not create artist row),
+--    蘇雅琳 (feat. 謝安琪), CY Leo ft. 王菀之, Freeeboyzzzz (feat.
+--    sica), Kowloon K (feat. 梁子), Y5/MEHZ (streaming credit is
+--    Y5 feat. MEHZ).
+-- 2. 王嘉儀 / PLAYGROUND = PLAYGROUND remix of 王嘉儀 song -> primary
+--    王嘉儀 + remixer credit. JFFT 良少 = single artist 良少, rename/
+--    merge into 良少. 周殷廷 / JFFT = named unit JFYT (formed 2024)
+--    -> JFYT artist row, debut 2024 (data3 combo year 2015 is
+--    provisional MIN, superseded if JFYT row created).
+-- 3. Variant rows -> canonical: KOWLOON K->Kowloon K, SOPHY->王嘉儀,
+--    REVERY/Revery (one act), Andy is Typing.../…/typing (3 rows),
+--    $$alty Chic->$alty Chick, Yellow!->野佬 (Yellow! was 野佬's
+--    debut name, 2012), Wantamnam 我地希望★->Wantamnam 我地希望,
+--    6號@RubberBand->RubberBand member alias, POMATO=小薯茄 (same
+--    team, both 2020 in data3), Timberlake Nowhere/Timberlakenothere
+--    (probable spacing variant, identity unverified).
+-- 4. Keep as genuine co-main duets (combo row or dual-primary):
+--    陳柏宇 / 馮允謙, ERROR / 謝安琪, 麥浚龍 / 陳蕾, 李駿傑 / 邱彥筒,
+--    姜濤 / Fatboy, Teddy Fan / 米爺・床哥・良少, 古天樂 / 林峯 /
+--    宣萱 / 郭羨妮 / 朱鑑然, 米雪 / 趙雅芝, 江若琳 / Bliss, etc.
+-- 5. Category fixes still pending from section D (TELLER/BONBON solo,
+--    JESS Law/Dale female, 寧花月 band, Bliss male duo 2004,
+--    ManHanD group).
