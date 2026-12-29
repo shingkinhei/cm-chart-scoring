@@ -166,7 +166,7 @@ export default async function SocialPage({
         <div>
           <h1 className="page-head-title">Social Media 出圖與文案工作室</h1>
           <p className="page-head-sub">
-            專為管理員設計：即時生成高清 IG / Story / 論壇榜單圖卡（PNG）及一鍵複製發帖文案。
+            自由配搭 Widget 網格（支援 MotoGP 三甲頒獎台、Bento 雙欄網格）、自定義配色、切角造型與字體，一鍵匯出高清 PNG 圖卡。
           </p>
         </div>
         {isDemo && <span className="badge badge-sky">示範預覽模式（未接駁 Supabase）</span>}

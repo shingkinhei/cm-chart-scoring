@@ -1,155 +1,55 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WeekRow } from "@/lib/supabase";
+import {
+  ASPECT_DIM,
+  COLOR_PRESETS,
+  FONT_PRESETS,
+  GOOGLE_FONTS_HREF,
+  LAYOUT_PRESETS,
+  WIDGET_META,
+  cloneWidgets,
+  createDefaultConfig,
+  type AspectKey,
+  type BgPattern,
+  type CardShape,
+  type FontPresetKey,
+  type PointsUnit,
+  type RowStyle,
+  type SocialColors,
+  type SocialDesignConfig,
+  type SocialItem,
+  type WidgetConfig,
+  type WidgetSize,
+} from "./social-types";
+import { fmtPts, renderSocialCanvas } from "./social-renderer";
 
-export type SocialItem = {
-  rank: number;
-  title: string;
-  artist: string;
-  collaborators: string | null;
-  points: number;
-  chartCount: number;
-  champions: number;
-  prevRank: number | null;
-  delta: number | null;
-  isNew: boolean;
-  isReentry: boolean;
-  weeksOnChart: number;
-};
+export type { SocialItem };
 
-type TemplateKey = "top10" | "champion" | "movers";
-type AspectKey = "4:5" | "9:16" | "1:1" | "16:9";
-type ThemeKey = "gold" | "midnight" | "paper" | "studio";
+type ControlTab = "widgets" | "colors" | "fonts";
 type CopyFormat = "ig" | "forum" | "short";
 
-const ASPECT_DIM: Record<AspectKey, { w: number; h: number; label: string }> = {
-  "4:5": { w: 1080, h: 1350, label: "IG 貼文 4:5" },
-  "9:16": { w: 1080, h: 1920, label: "IG Story 9:16" },
-  "1:1": { w: 1080, h: 1080, label: "方形 1:1" },
-  "16:9": { w: 1600, h: 900, label: "橫圖 / 論壇 16:9" },
-};
+const STORAGE_KEY = "cm-chart-social-studio-v2";
 
-const THEMES: Record<ThemeKey, {
-  label: string;
-  bg1: string;
-  bg2: string;
-  card: string;
-  cardBorder: string;
-  champCard: string;
-  champBorder: string;
-  text: string;
-  subText: string;
-  accent: string;
-  accentText: string;
-  up: string;
-  down: string;
-  newCol: string;
-  barTrack: string;
-}> = {
-  gold: {
-    label: "黑金廣播",
-    bg1: "#0b0e14",
-    bg2: "#161d2b",
-    card: "rgba(255, 255, 255, 0.045)",
-    cardBorder: "rgba(255, 255, 255, 0.09)",
-    champCard: "rgba(242, 184, 75, 0.16)",
-    champBorder: "rgba(242, 184, 75, 0.55)",
-    text: "#f5f7fc",
-    subText: "#9aa4bc",
-    accent: "#f2b84b",
-    accentText: "#121620",
-    up: "#3cd089",
-    down: "#f26b7a",
-    newCol: "#5cb8ff",
-    barTrack: "rgba(255, 255, 255, 0.1)",
-  },
-  midnight: {
-    label: "港樂夜藍",
-    bg1: "#07111c",
-    bg2: "#0f2438",
-    card: "rgba(255, 255, 255, 0.05)",
-    cardBorder: "rgba(92, 184, 255, 0.16)",
-    champCard: "rgba(56, 189, 248, 0.18)",
-    champBorder: "rgba(56, 189, 248, 0.55)",
-    text: "#f0f7ff",
-    subText: "#8fb3cf",
-    accent: "#38bdf8",
-    accentText: "#081421",
-    up: "#34d399",
-    down: "#fb7185",
-    newCol: "#fbbf24",
-    barTrack: "rgba(255, 255, 255, 0.12)",
-  },
-  paper: {
-    label: "編輯白紙",
-    bg1: "#f7f5ef",
-    bg2: "#ece7dc",
-    card: "rgba(255, 255, 255, 0.84)",
-    cardBorder: "rgba(20, 24, 32, 0.11)",
-    champCard: "#fff7e3",
-    champBorder: "#d48b17",
-    text: "#141820",
-    subText: "#5d6678",
-    accent: "#c97a0d",
-    accentText: "#ffffff",
-    up: "#0f9458",
-    down: "#d13c4f",
-    newCol: "#0277bd",
-    barTrack: "rgba(20, 24, 32, 0.09)",
-  },
-  studio: {
-    label: "深紅錄音室",
-    bg1: "#140b0e",
-    bg2: "#261219",
-    card: "rgba(255, 255, 255, 0.05)",
-    cardBorder: "rgba(243, 210, 143, 0.14)",
-    champCard: "rgba(232, 93, 117, 0.2)",
-    champBorder: "rgba(243, 210, 143, 0.55)",
-    text: "#fcf5f6",
-    subText: "#c2a3aa",
-    accent: "#f3c778",
-    accentText: "#1a0e12",
-    up: "#4ade80",
-    down: "#fb7185",
-    newCol: "#7dd3fc",
-    barTrack: "rgba(255, 255, 255, 0.12)",
-  },
-};
-
-function fmtPts(v: number): string {
-  return Number.isInteger(v) ? String(v) : v.toFixed(1);
-}
-
-function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  const rr = Math.min(r, w / 2, h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + rr, y);
-  ctx.arcTo(x + w, y, x + w, y + h, rr);
-  ctx.arcTo(x + w, y + h, x, y + h, rr);
-  ctx.arcTo(x, y + h, x, y, rr);
-  ctx.arcTo(x, y, x + w, y, rr);
-  ctx.closePath();
-}
-
-function truncateText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
-  if (ctx.measureText(text).width <= maxWidth) return text;
-  let s = text;
-  while (s.length > 1 && ctx.measureText(`${s}…`).width > maxWidth) {
-    s = s.slice(0, -1);
+function loadSavedConfig(): SocialDesignConfig | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SocialDesignConfig>;
+    const base = createDefaultConfig();
+    if (!parsed || !Array.isArray(parsed.widgets) || !parsed.colors) return null;
+    return {
+      ...base,
+      ...parsed,
+      colors: { ...base.colors, ...parsed.colors },
+      widgets: parsed.widgets.map((w) => ({ ...w })),
+    };
+  } catch {
+    return null;
   }
-  return `${s}…`;
-}
-
-function movementText(item: SocialItem): { text: string; kind: "new" | "re" | "up" | "down" | "same" } {
-  if (item.isNew) return { text: "NEW", kind: "new" };
-  if (item.isReentry) return { text: "RE", kind: "re" };
-  if (typeof item.delta === "number") {
-    if (item.delta > 0) return { text: `▲${item.delta}`, kind: "up" };
-    if (item.delta < 0) return { text: `▼${Math.abs(item.delta)}`, kind: "down" };
-  }
-  return { text: "—", kind: "same" };
 }
 
 export default function SocialStudio({
@@ -180,50 +80,128 @@ export default function SocialStudio({
   const router = useRouter();
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  const [template, setTemplate] = useState<TemplateKey>("top10");
-  const [aspect, setAspect] = useState<AspectKey>("4:5");
-  const [themeKey, setThemeKey] = useState<ThemeKey>("gold");
+  const [config, setConfig] = useState<SocialDesignConfig>(() => createDefaultConfig());
+  const [activeLayoutId, setActiveLayoutId] = useState<string>("podium_moto");
+  const [controlTab, setControlTab] = useState<ControlTab>("widgets");
   const [title, setTitle] = useState(defaultTitle);
   const [subtitle, setSubtitle] = useState(defaultSubtitle);
   const [footer, setFooter] = useState("CM會員共和榜 · cmusichart.com");
-  const [showPoints, setShowPoints] = useState(true);
-  const [showMovement, setShowMovement] = useState(mode === "weekly");
-  const [showMeta, setShowMeta] = useState(true);
   const [copyFormat, setCopyFormat] = useState<CopyFormat>("ig");
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [fontTick, setFontTick] = useState(0);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+
+  // Optional local images for #1, #2, #3 podium / champion cards
+  const [podiumImageUrls, setPodiumImageUrls] = useState<Record<1 | 2 | 3, string | null>>({
+    1: null,
+    2: null,
+    3: null,
+  });
+  const [podiumImages, setPodiumImages] = useState<Record<1 | 2 | 3, HTMLImageElement | null>>({
+    1: null,
+    2: null,
+    3: null,
+  });
+
+  // Load saved custom template from localStorage on client mount
+  useEffect(() => {
+    const saved = loadSavedConfig();
+    if (saved) {
+      setConfig(saved);
+      setActiveLayoutId("custom");
+    }
+  }, []);
+
+  // Load Google Fonts dynamically for Canvas rendering & re-render once ready
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const linkId = "cm-social-google-fonts";
+    if (!document.getElementById(linkId)) {
+      const link = document.createElement("link");
+      link.id = linkId;
+      link.rel = "stylesheet";
+      link.href = GOOGLE_FONTS_HREF;
+      document.head.appendChild(link);
+    }
+    let cancelled = false;
+    const onFonts = () => {
+      if (!cancelled) setFontTick((n) => n + 1);
+    };
+    if (document.fonts) {
+      void document.fonts.ready.then(onFonts);
+      document.fonts.addEventListener?.("loadingdone", onFonts);
+      return () => {
+        cancelled = true;
+        document.fonts.removeEventListener?.("loadingdone", onFonts);
+      };
+    }
+    return undefined;
+  }, []);
+
+  // Re-trigger font load check when switching font presets
+  useEffect(() => {
+    if (typeof document === "undefined" || !document.fonts) return;
+    const fam = FONT_PRESETS[config.fontPreset].display.split(",")[0]?.trim();
+    if (!fam) return;
+    void document.fonts.load(`900 42px ${fam}`).then(() => setFontTick((n) => n + 1));
+  }, [config.fontPreset]);
 
   useEffect(() => {
     setTitle(defaultTitle);
     setSubtitle(defaultSubtitle);
-    setShowMovement(mode === "weekly");
+    setConfig((prev) => ({ ...prev, showMovement: mode === "weekly" }));
   }, [defaultTitle, defaultSubtitle, mode]);
+
+  // Decode uploaded ObjectURLs into HTMLImageElement for Canvas drawing
+  useEffect(() => {
+    let active = true;
+    const ranks: (1 | 2 | 3)[] = [1, 2, 3];
+    for (const rank of ranks) {
+      const url = podiumImageUrls[rank];
+      if (!url) {
+        setPodiumImages((prev) => (prev[rank] ? { ...prev, [rank]: null } : prev));
+        continue;
+      }
+      const img = new Image();
+      img.onload = () => {
+        if (active) setPodiumImages((prev) => ({ ...prev, [rank]: img }));
+      };
+      img.src = url;
+    }
+    return () => {
+      active = false;
+    };
+  }, [podiumImageUrls]);
 
   const weeksInYear = useMemo(
     () => weeks.filter((w) => w.year === year).sort((a, b) => b.week - a.week),
     [weeks, year],
   );
 
-  function navigate(next: {
-    mode?: "weekly" | "stats-songs" | "stats-artists";
-    year?: number;
-    week?: number;
-    period?: "year" | "quarter";
-    quarter?: number;
-  }) {
-    const p = new URLSearchParams();
-    const m = next.mode ?? mode;
-    p.set("mode", m);
-    const y = next.year ?? year;
-    if (y !== undefined) p.set("year", String(y));
-    if (m === "weekly") {
-      if (next.week !== undefined) p.set("week", String(next.week));
-      else if (next.year === undefined && week !== undefined) p.set("week", String(week));
-    } else {
-      p.set("period", next.period ?? period);
-      p.set("quarter", String(next.quarter ?? quarter));
-    }
-    router.push(`/social?${p.toString()}`);
-  }
+  const navigate = useCallback(
+    (next: {
+      mode?: "weekly" | "stats-songs" | "stats-artists";
+      year?: number;
+      week?: number;
+      period?: "year" | "quarter";
+      quarter?: number;
+    }) => {
+      const p = new URLSearchParams();
+      const m = next.mode ?? mode;
+      p.set("mode", m);
+      const y = next.year ?? year;
+      if (y !== undefined) p.set("year", String(y));
+      if (m === "weekly") {
+        if (next.week !== undefined) p.set("week", String(next.week));
+        else if (next.year === undefined && week !== undefined) p.set("week", String(week));
+      } else {
+        p.set("period", next.period ?? period);
+        p.set("quarter", String(next.quarter ?? quarter));
+      }
+      router.push(`/social?${p.toString()}`);
+    },
+    [router, mode, year, week, period, quarter],
+  );
 
   const top10 = useMemo(() => items.slice(0, 10), [items]);
   const climbers = useMemo(
@@ -236,7 +214,23 @@ export default function SocialStudio({
   );
   const newEntries = useMemo(() => items.filter((i) => i.isNew).slice(0, 5), [items]);
 
-  // Generate post copy
+  // Render live Canvas whenever any setting, widget, color, font, or photo changes
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    renderSocialCanvas({
+      canvas,
+      config,
+      mode,
+      title,
+      subtitle,
+      footer,
+      items,
+      podiumImages,
+    });
+  }, [config, mode, title, subtitle, footer, items, podiumImages, fontTick]);
+
+  // Social Media Copy generator
   const generatedCopy = useMemo(() => {
     if (top10.length === 0) return "暫時未有資料可以生成文案。";
     const champ = top10[0];
@@ -256,12 +250,14 @@ export default function SocialStudio({
       const lines = top10.map((r) => {
         const rankEmoji = r.rank === 1 ? "👑 1." : `${String(r.rank).padStart(2, " ")}.`;
         const feat = r.collaborators ? ` feat. ${r.collaborators}` : "";
-        const pts = showPoints ? `（${fmtPts(r.points)}分）` : "";
+        const pts = config.showPoints ? `（${fmtPts(r.points)}分）` : "";
         return `${rankEmoji} ${r.title} - ${r.artist}${feat}${moveIcon(r)} ${pts}`.trim();
       });
       const extra: string[] = [];
       if (mode === "weekly" && climbers[0]) {
-        extra.push(`🚀 最大升幅：${climbers[0].title} - ${climbers[0].artist}（#${climbers[0].prevRank} → #${climbers[0].rank}，升 ${climbers[0].delta} 位）`);
+        extra.push(
+          `🚀 最大升幅：${climbers[0].title} - ${climbers[0].artist}（#${climbers[0].prevRank} → #${climbers[0].rank}，升 ${climbers[0].delta} 位）`,
+        );
       }
       if (mode === "weekly" && newEntries.length > 0) {
         extra.push(`✨ 本週新上榜：${newEntries.slice(0, 3).map((n) => `#${n.rank} ${n.title}`).join("、")}`);
@@ -283,7 +279,7 @@ export default function SocialStudio({
     if (copyFormat === "forum") {
       const lines = top10.map((r) => {
         const feat = r.collaborators ? ` (feat. ${r.collaborators})` : "";
-        const meta = showMeta
+        const meta = config.showMeta
           ? ` | ${r.chartCount}榜${r.champions > 0 ? ` (${r.champions}冠)` : ""}`
           : "";
         return `${String(r.rank).padStart(2, "0")}. ${r.title} - ${r.artist}${feat}${moveIcon(r)} — ${fmtPts(r.points)}分${meta}`;
@@ -298,363 +294,132 @@ export default function SocialStudio({
       ].join("\n");
     }
 
-    // short
     return [
       `📊 ${title}`,
       ...top10.map((r) => `${r.rank}. ${r.title} - ${r.artist}${moveIcon(r)} (${fmtPts(r.points)})`),
       footer,
     ].join("\n");
-  }, [top10, mode, copyFormat, title, subtitle, footer, showPoints, showMeta, climbers, newEntries]);
+  }, [top10, mode, copyFormat, title, subtitle, footer, config.showPoints, config.showMeta, climbers, newEntries]);
 
   const [copyDraft, setCopyDraft] = useState(generatedCopy);
   useEffect(() => {
     setCopyDraft(generatedCopy);
   }, [generatedCopy]);
 
-  // Render Canvas Preview
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const { w, h } = ASPECT_DIM[aspect];
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    const th = THEMES[themeKey];
-    const fontFamily = '"PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif';
-
-    // Background gradient
-    const bgGrad = ctx.createLinearGradient(0, 0, w, h);
-    bgGrad.addColorStop(0, th.bg1);
-    bgGrad.addColorStop(1, th.bg2);
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, w, h);
-
-    // Subtle radial highlight top-right
-    const glow = ctx.createRadialGradient(w * 0.85, h * 0.1, 20, w * 0.85, h * 0.1, w * 0.75);
-    glow.addColorStop(0, themeKey === "paper" ? "rgba(201,122,13,0.12)" : "rgba(242,184,75,0.16)");
-    glow.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, w, h);
-
-    const padX = aspect === "16:9" ? 68 : 60;
-    const padTop = aspect === "9:16" ? 110 : aspect === "16:9" ? 50 : 62;
-    const padBottom = aspect === "9:16" ? 96 : 50;
-    const contentW = w - padX * 2;
-
-    // Header badge + Title
-    ctx.fillStyle = th.accent;
-    roundRectPath(ctx, padX, padTop, 178, 36, 18);
-    ctx.fill();
-    ctx.fillStyle = th.accentText;
-    ctx.font = `800 18px ${fontFamily}`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("CM會員共和榜", padX + 89, padTop + 19);
-
-    ctx.textAlign = "left";
-    ctx.fillStyle = th.text;
-    const titleSize = aspect === "16:9" ? 44 : aspect === "9:16" ? 50 : 42;
-    ctx.font = `900 ${titleSize}px ${fontFamily}`;
-    ctx.fillText(truncateText(ctx, title || "聯榜 Top 10", contentW), padX, padTop + 76);
-
-    ctx.fillStyle = th.subText;
-    ctx.font = `500 ${aspect === "16:9" ? 22 : 24}px ${fontFamily}`;
-    ctx.fillText(truncateText(ctx, subtitle || "", contentW), padX, padTop + 118);
-
-    // Divider accent line
-    ctx.fillStyle = th.accent;
-    ctx.fillRect(padX, padTop + 144, 72, 4);
-
-    const bodyTop = padTop + 170;
-    const bodyBottom = h - padBottom - 44;
-    const bodyH = bodyBottom - bodyTop;
-
-    if (top10.length === 0) {
-      ctx.fillStyle = th.subText;
-      ctx.font = `600 30px ${fontFamily}`;
-      ctx.textAlign = "center";
-      ctx.fillText("暫時未有該期計分資料", w / 2, bodyTop + bodyH / 2);
-    } else if (template === "top10") {
-      const maxPts = Math.max(...top10.map((r) => r.points), 1);
-      const twoCol = aspect === "16:9";
-      const rowsPerCol = twoCol ? 5 : top10.length;
-      const gap = twoCol ? 14 : aspect === "9:16" ? 18 : 11;
-      const colGap = 24;
-      const colW = twoCol ? (contentW - colGap) / 2 : contentW;
-      const rowH = Math.min(twoCol ? 106 : 126, (bodyH - gap * (rowsPerCol - 1)) / rowsPerCol);
-
-      top10.forEach((item, idx) => {
-        const col = twoCol ? Math.floor(idx / 5) : 0;
-        const rowInCol = twoCol ? idx % 5 : idx;
-        const rx = padX + col * (colW + colGap);
-        const ry = bodyTop + rowInCol * (rowH + gap);
-        const isChamp = item.rank === 1;
-
-        roundRectPath(ctx, rx, ry, colW, rowH, 14);
-        ctx.fillStyle = isChamp ? th.champCard : th.card;
-        ctx.fill();
-        ctx.lineWidth = isChamp ? 2 : 1;
-        ctx.strokeStyle = isChamp ? th.champBorder : th.cardBorder;
-        ctx.stroke();
-
-        // Rank badge
-        const badgeSize = Math.min(54, rowH * 0.64);
-        const bx = rx + 16;
-        const by = ry + (rowH - badgeSize) / 2;
-        roundRectPath(ctx, bx, by, badgeSize, badgeSize, 12);
-        ctx.fillStyle = isChamp ? th.accent : th.barTrack;
-        ctx.fill();
-        ctx.fillStyle = isChamp ? th.accentText : th.text;
-        ctx.font = `900 ${Math.round(badgeSize * 0.52)}px ${fontFamily}`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(String(item.rank), bx + badgeSize / 2, by + badgeSize / 2 + 1);
-
-        // Movement pill (if enabled)
-        let textStartX = bx + badgeSize + 18;
-        if (showMovement && mode === "weekly") {
-          const mv = movementText(item);
-          const mw = 66;
-          const mh = 30;
-          const my = ry + (rowH - mh) / 2;
-          roundRectPath(ctx, textStartX, my, mw, mh, 8);
-          ctx.fillStyle =
-            mv.kind === "up" ? "rgba(60,208,137,0.18)" :
-            mv.kind === "down" ? "rgba(242,107,122,0.18)" :
-            mv.kind === "new" ? "rgba(92,184,255,0.2)" :
-            mv.kind === "re" ? "rgba(242,184,75,0.2)" : th.barTrack;
-          ctx.fill();
-          ctx.fillStyle =
-            mv.kind === "up" ? th.up :
-            mv.kind === "down" ? th.down :
-            mv.kind === "new" ? th.newCol :
-            mv.kind === "re" ? th.accent : th.subText;
-          ctx.font = `800 17px ${fontFamily}`;
-          ctx.textAlign = "center";
-          ctx.fillText(mv.text, textStartX + mw / 2, my + mh / 2 + 1);
-          textStartX += mw + 16;
-        }
-
-        // Right points area
-        const rightReserve = showPoints ? (twoCol ? 120 : 168) : 20;
-        const textMaxW = rx + colW - rightReserve - textStartX;
-
-        // Song title & artist
-        ctx.textAlign = "left";
-        ctx.fillStyle = th.text;
-        const songFont = Math.min(28, Math.max(20, Math.round(rowH * 0.31)));
-        ctx.font = `800 ${songFont}px ${fontFamily}`;
-        ctx.fillText(truncateText(ctx, item.title, textMaxW), textStartX, ry + rowH * 0.36);
-
-        const artistLine = `${item.artist}${item.collaborators ? ` feat. ${item.collaborators}` : ""}${
-          showMeta ? ` · ${item.chartCount}榜${item.champions > 0 ? ` / ${item.champions}冠` : ""}` : ""
-        }`;
-        ctx.fillStyle = th.subText;
-        const subFont = Math.min(20, Math.max(16, Math.round(rowH * 0.22)));
-        ctx.font = `500 ${subFont}px ${fontFamily}`;
-        ctx.fillText(truncateText(ctx, artistLine, textMaxW), textStartX, ry + rowH * 0.71);
-
-        // Score + mini bar
-        if (showPoints) {
-          ctx.textAlign = "right";
-          ctx.fillStyle = isChamp ? th.accent : th.text;
-          ctx.font = `900 ${Math.min(30, Math.max(22, Math.round(rowH * 0.33)))}px ${fontFamily}`;
-          ctx.fillText(`${fmtPts(item.points)}分`, rx + colW - 18, ry + rowH * 0.4);
-
-          const barW = twoCol ? 82 : 114;
-          const barH = 7;
-          const barX = rx + colW - 18 - barW;
-          const barY = ry + rowH * 0.71 - barH / 2;
-          roundRectPath(ctx, barX, barY, barW, barH, 4);
-          ctx.fillStyle = th.barTrack;
-          ctx.fill();
-          roundRectPath(ctx, barX, barY, Math.max(8, barW * (item.points / maxPts)), barH, 4);
-          ctx.fillStyle = isChamp ? th.accent : th.newCol;
-          ctx.fill();
-        }
-      });
-    } else if (template === "champion") {
-      const champ = top10[0];
-      const heroH = Math.round(bodyH * 0.52);
-      roundRectPath(ctx, padX, bodyTop, contentW, heroH, 24);
-      ctx.fillStyle = th.champCard;
-      ctx.fill();
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = th.champBorder;
-      ctx.stroke();
-
-      ctx.textAlign = "left";
-      ctx.fillStyle = th.accent;
-      ctx.font = `900 28px ${fontFamily}`;
-      ctx.fillText("👑  NO. 1 CHAMPION", padX + 44, bodyTop + 62);
-
-      ctx.fillStyle = th.text;
-      ctx.font = `900 ${aspect === "16:9" ? 64 : 74}px ${fontFamily}`;
-      ctx.fillText(truncateText(ctx, champ.title, contentW - 88), padX + 44, bodyTop + heroH * 0.44);
-
-      ctx.fillStyle = th.subText;
-      ctx.font = `700 34px ${fontFamily}`;
-      const artistFull = `${champ.artist}${champ.collaborators ? ` feat. ${champ.collaborators}` : ""}`;
-      ctx.fillText(truncateText(ctx, artistFull, contentW - 88), padX + 44, bodyTop + heroH * 0.65);
-
-      // Stat pills inside hero
-      const stats = [
-        { k: "本週總分", v: `${fmtPts(champ.points)} 分` },
-        { k: "上榜會員榜", v: `${champ.chartCount} 榜` },
-        { k: "冠軍榜數", v: `${champ.champions} 冠` },
-        { k: "上榜週數", v: `第 ${champ.weeksOnChart} 週` },
-      ];
-      const pillGap = 14;
-      const pillW = (contentW - 88 - pillGap * 3) / 4;
-      const pillY = bodyTop + heroH - 94;
-      stats.forEach((st, i) => {
-        const px = padX + 44 + i * (pillW + pillGap);
-        roundRectPath(ctx, px, pillY, pillW, 66, 12);
-        ctx.fillStyle = th.card;
-        ctx.fill();
-        ctx.fillStyle = th.subText;
-        ctx.font = `600 17px ${fontFamily}`;
-        ctx.fillText(st.k, px + 16, pillY + 22);
-        ctx.fillStyle = th.accent;
-        ctx.font = `900 24px ${fontFamily}`;
-        ctx.fillText(st.v, px + 16, pillY + 48);
-      });
-
-      // Runners-up #2 - #5
-      const rest = top10.slice(1, 5);
-      const listTop = bodyTop + heroH + 28;
-      const listH = bodyBottom - listTop;
-      const rGap = 12;
-      const rH = (listH - rGap * Math.max(rest.length - 1, 0)) / Math.max(rest.length, 1);
-
-      rest.forEach((r, idx) => {
-        const ry = listTop + idx * (rH + rGap);
-        roundRectPath(ctx, padX, ry, contentW, rH, 14);
-        ctx.fillStyle = th.card;
-        ctx.fill();
-        ctx.lineWidth = 1;
-        ctx.strokeStyle = th.cardBorder;
-        ctx.stroke();
-
-        ctx.fillStyle = th.accent;
-        ctx.font = `900 30px ${fontFamily}`;
-        ctx.textAlign = "left";
-        ctx.fillText(`#${r.rank}`, padX + 24, ry + rH / 2 + 2);
-
-        ctx.fillStyle = th.text;
-        ctx.font = `800 26px ${fontFamily}`;
-        ctx.fillText(truncateText(ctx, `${r.title} — ${r.artist}`, contentW - 230), padX + 94, ry + rH / 2 + 2);
-
-        if (showPoints) {
-          ctx.textAlign = "right";
-          ctx.fillStyle = th.subText;
-          ctx.font = `800 24px ${fontFamily}`;
-          ctx.fillText(`${fmtPts(r.points)} 分`, padX + contentW - 24, ry + rH / 2 + 2);
-        }
-      });
-    } else {
-      // movers template: Climbers + New Entries
-      const splitSideBySide = aspect === "16:9";
-      const boxGap = 24;
-      const boxW = splitSideBySide ? (contentW - boxGap) / 2 : contentW;
-      const boxH = splitSideBySide ? bodyH : (bodyH - boxGap) / 2;
-
-      const drawSection = (
-        bx: number,
-        by: number,
-        heading: string,
-        badgeColor: string,
-        list: SocialItem[],
-        emptyText: string,
-      ) => {
-        roundRectPath(ctx, bx, by, boxW, boxH, 20);
-        ctx.fillStyle = th.card;
-        ctx.fill();
-        ctx.lineWidth = 1.5;
-        ctx.strokeStyle = th.cardBorder;
-        ctx.stroke();
-
-        ctx.textAlign = "left";
-        ctx.fillStyle = badgeColor;
-        ctx.font = `900 28px ${fontFamily}`;
-        ctx.fillText(heading, bx + 28, by + 44);
-
-        if (list.length === 0) {
-          ctx.fillStyle = th.subText;
-          ctx.font = `600 22px ${fontFamily}`;
-          ctx.fillText(emptyText, bx + 28, by + 110);
-          return;
-        }
-        const innerTop = by + 74;
-        const innerH = boxH - 96;
-        const itemGap = 10;
-        const itemH = Math.min(92, (innerH - itemGap * (list.length - 1)) / list.length);
-        list.forEach((item, i) => {
-          const iy = innerTop + i * (itemH + itemGap);
-          roundRectPath(ctx, bx + 22, iy, boxW - 44, itemH, 12);
-          ctx.fillStyle = th.barTrack;
-          ctx.fill();
-
-          ctx.fillStyle = th.accent;
-          ctx.font = `900 26px ${fontFamily}`;
-          ctx.textAlign = "left";
-          ctx.fillText(`#${item.rank}`, bx + 40, iy + itemH / 2 + 2);
-
-          ctx.fillStyle = th.text;
-          ctx.font = `800 23px ${fontFamily}`;
-          ctx.fillText(truncateText(ctx, item.title, boxW - 260), bx + 108, iy + itemH * 0.36);
-
-          ctx.fillStyle = th.subText;
-          ctx.font = `500 18px ${fontFamily}`;
-          ctx.fillText(
-            truncateText(ctx, `${item.artist}${item.prevRank ? ` · 上週 #${item.prevRank}` : ""}`, boxW - 260),
-            bx + 108,
-            iy + itemH * 0.72,
-          );
-
-          const mv = movementText(item);
-          ctx.textAlign = "right";
-          ctx.fillStyle = badgeColor;
-          ctx.font = `900 24px ${fontFamily}`;
-          ctx.fillText(mv.text, bx + boxW - 40, iy + itemH / 2 + 2);
-        });
-      };
-
-      drawSection(padX, bodyTop, "🚀  本週升幅亮點", th.up, climbers, "本週未有上升歌曲數據");
-      drawSection(
-        splitSideBySide ? padX + boxW + boxGap : padX,
-        splitSideBySide ? bodyTop : bodyTop + boxH + boxGap,
-        "✨  本週新上榜歌曲",
-        th.newCol,
-        newEntries,
-        "本週未有新上榜歌曲",
-      );
-    }
-
-    // Footer watermark
-    ctx.textAlign = "left";
-    ctx.fillStyle = th.subText;
-    ctx.font = `600 20px ${fontFamily}`;
-    ctx.fillText(footer, padX, h - padBottom);
-    ctx.textAlign = "right";
-    ctx.fillStyle = th.accent;
-    ctx.font = `700 19px ${fontFamily}`;
-    ctx.fillText("頭 10 位計 12–3 分", w - padX, h - padBottom);
-  }, [aspect, themeKey, template, title, subtitle, footer, showPoints, showMovement, showMeta, top10, climbers, newEntries, mode]);
-
   function flash(msg: string) {
     setStatusMsg(msg);
     setTimeout(() => setStatusMsg((cur) => (cur === msg ? null : cur)), 3200);
+  }
+
+  function applyLayoutPreset(presetId: string) {
+    const preset = LAYOUT_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    setActiveLayoutId(preset.id);
+    setConfig((prev) => {
+      const next: SocialDesignConfig = {
+        ...prev,
+        widgets: cloneWidgets(preset.widgets),
+      };
+      if (preset.recommendedThemeId) {
+        const cp = COLOR_PRESETS.find((c) => c.id === preset.recommendedThemeId);
+        if (cp) {
+          next.themeId = cp.id;
+          next.colors = { ...cp.colors };
+          next.bgPattern = cp.bgPattern;
+          next.cardShape = cp.cardShape;
+        }
+      }
+      if (preset.recommendedFont) next.fontPreset = preset.recommendedFont;
+      if (preset.recommendedUnit) next.pointsUnit = preset.recommendedUnit;
+      return next;
+    });
+  }
+
+  function applyColorPreset(themeId: string) {
+    const cp = COLOR_PRESETS.find((c) => c.id === themeId);
+    if (!cp) return;
+    setConfig((prev) => ({
+      ...prev,
+      themeId: cp.id,
+      colors: { ...cp.colors },
+      bgPattern: cp.bgPattern,
+      cardShape: cp.cardShape,
+    }));
+  }
+
+  function updateColor(key: keyof SocialColors, value: string) {
+    setConfig((prev) => ({
+      ...prev,
+      themeId: "custom",
+      colors: { ...prev.colors, [key]: value },
+    }));
+  }
+
+  function updateWidget(id: string, patch: Partial<WidgetConfig>) {
+    setActiveLayoutId("custom");
+    setConfig((prev) => ({
+      ...prev,
+      widgets: prev.widgets.map((w) => (w.id === id ? { ...w, ...patch } : w)),
+    }));
+  }
+
+  function moveWidget(index: number, dir: -1 | 1) {
+    const target = index + dir;
+    if (target < 0 || target >= config.widgets.length) return;
+    setActiveLayoutId("custom");
+    setConfig((prev) => {
+      const next = [...prev.widgets];
+      const [item] = next.splice(index, 1);
+      next.splice(target, 0, item);
+      return { ...prev, widgets: next };
+    });
+  }
+
+  function reorderWidget(fromIdx: number, toIdx: number) {
+    if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0) return;
+    setActiveLayoutId("custom");
+    setConfig((prev) => {
+      const next = [...prev.widgets];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      return { ...prev, widgets: next };
+    });
+  }
+
+  function handleUploadPodiumImage(rank: 1 | 2 | 3, file: File | null) {
+    setPodiumImageUrls((prev) => {
+      if (prev[rank]) URL.revokeObjectURL(prev[rank]!);
+      return { ...prev, [rank]: file ? URL.createObjectURL(file) : null };
+    });
+  }
+
+  function savePresetToBrowser() {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+      flash("已儲存你嘅專屬 Widget 網格、配色同字體設定（下次開啟自動載入）！");
+    } catch {
+      flash("儲存失敗（瀏覽器可能限制 localStorage）。");
+    }
+  }
+
+  function resetToDefault() {
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    setConfig(createDefaultConfig());
+    setActiveLayoutId("podium_moto");
+    flash("已重設為預設「頒獎台賽道 (MotoGP 風)」範本。");
   }
 
   function downloadPng() {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const link = document.createElement("a");
-    const slug = mode === "weekly" && year && week ? `cm-chart-${year}-w${week}` : `cm-chart-${mode}-${year ?? "stats"}`;
-    link.download = `${slug}-${template}-${aspect.replace(":", "x")}.png`;
+    const slug =
+      mode === "weekly" && year && week ? `cm-chart-${year}-w${week}` : `cm-chart-${mode}-${year ?? "stats"}`;
+    link.download = `${slug}-${activeLayoutId}-${config.aspect.replace(":", "x")}.png`;
     link.href = canvas.toDataURL("image/png");
     link.click();
     flash("已下載高清 PNG 圖卡！");
@@ -717,13 +482,16 @@ export default function SocialStudio({
     flash("已匯出 CSV 報表！");
   }
 
+  const enabledWidgets = config.widgets.filter((w) => w.enabled);
+  const showPodiumPhotoBox = enabledWidgets.some((w) => w.type === "podium" || w.type === "champion");
+
   return (
     <div className="social-grid">
       {/* Left Control Column */}
       <div className="dashboard-stack">
         {!isDemo && (
           <section className="panel">
-            <h2 className="panel-title" style={{ marginBottom: 12 }}>1. 選擇資料來源</h2>
+            <h2 className="panel-title" style={{ marginBottom: 10 }}>1. 選擇資料來源</h2>
             <div className="social-control-group">
               <div className="option-pills">
                 <button
@@ -756,7 +524,9 @@ export default function SocialStudio({
                     value={year ?? ""}
                     onChange={(e) => navigate({ year: Number(e.target.value), week: undefined })}
                   >
-                    {years.map((y) => <option key={y} value={y}>{y} 年</option>)}
+                    {years.map((y) => (
+                      <option key={y} value={y}>{y} 年</option>
+                    ))}
                   </select>
                 </label>
 
@@ -806,101 +576,513 @@ export default function SocialStudio({
           </section>
         )}
 
+        {/* Modular Studio Controls (Tabbed: Widget Grid / Colors / Fonts) */}
         <section className="panel">
-          <h2 className="panel-title" style={{ marginBottom: 12 }}>
-            {isDemo ? "版面設計與尺寸" : "2. 版面設計與尺寸"}
-          </h2>
-          <div className="social-control-group">
-            <div>
-              <span className="field-label" style={{ marginBottom: 6 }}>圖卡範本</span>
-              <div className="option-pills">
-                <button
-                  type="button"
-                  className={`option-pill${template === "top10" ? " active" : ""}`}
-                  onClick={() => setTemplate("top10")}
-                >
-                  🏆 Top 10 榜單
-                </button>
-                <button
-                  type="button"
-                  className={`option-pill${template === "champion" ? " active" : ""}`}
-                  onClick={() => setTemplate("champion")}
-                >
-                  👑 冠軍海報
-                </button>
-                {mode === "weekly" && (
-                  <button
-                    type="button"
-                    className={`option-pill${template === "movers" ? " active" : ""}`}
-                    onClick={() => setTemplate("movers")}
-                  >
-                    🚀 升幅 / 新上榜
-                  </button>
-                )}
+          <div className="panel-head" style={{ marginBottom: 10 }}>
+            <h2 className="panel-title" style={{ margin: 0 }}>
+              {isDemo ? "版面與樣式自定義" : "2. 自定義 Widget 網格・用色・字體"}
+            </h2>
+          </div>
+
+          <div className="social-studio-tabs" role="tablist" aria-label="圖卡設計分頁">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={controlTab === "widgets"}
+              className={`social-studio-tab${controlTab === "widgets" ? " active" : ""}`}
+              onClick={() => setControlTab("widgets")}
+            >
+              🧩 Widget 網格
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={controlTab === "colors"}
+              className={`social-studio-tab${controlTab === "colors" ? " active" : ""}`}
+              onClick={() => setControlTab("colors")}
+            >
+              🎨 用色造型
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={controlTab === "fonts"}
+              className={`social-studio-tab${controlTab === "fonts" ? " active" : ""}`}
+              onClick={() => setControlTab("fonts")}
+            >
+              🔤 字體文字
+            </button>
+          </div>
+
+          {/* ===== TAB 1: WIDGET GRID BUILDER ===== */}
+          {controlTab === "widgets" && (
+            <div className="social-control-group">
+              <div>
+                <span className="field-label" style={{ marginBottom: 6 }}>一鍵範本（再自由改網格）</span>
+                <div className="option-pills">
+                  {LAYOUT_PRESETS.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className={`option-pill${activeLayoutId === p.id ? " active" : ""}`}
+                      title={p.desc}
+                      onClick={() => applyLayoutPreset(p.id)}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
 
-            <div>
-              <span className="field-label" style={{ marginBottom: 6 }}>輸出比例</span>
-              <div className="option-pills">
-                {(Object.keys(ASPECT_DIM) as AspectKey[]).map((k) => (
-                  <button
-                    key={k}
-                    type="button"
-                    className={`option-pill${aspect === k ? " active" : ""}`}
-                    onClick={() => setAspect(k)}
-                  >
-                    {ASPECT_DIM[k].label}
-                  </button>
-                ))}
+              <div>
+                <span className="field-label" style={{ marginBottom: 6 }}>輸出尺寸比例</span>
+                <div className="option-pills">
+                  {(Object.keys(ASPECT_DIM) as AspectKey[]).map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      className={`option-pill${config.aspect === k ? " active" : ""}`}
+                      onClick={() => setConfig((prev) => ({ ...prev, aspect: k }))}
+                    >
+                      {ASPECT_DIM[k].label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
 
-            <div>
-              <span className="field-label" style={{ marginBottom: 6 }}>配色主題</span>
-              <div className="option-pills">
-                {(Object.keys(THEMES) as ThemeKey[]).map((k) => (
-                  <button
-                    key={k}
-                    type="button"
-                    className={`option-pill${themeKey === k ? " active" : ""}`}
-                    onClick={() => setThemeKey(k)}
-                  >
-                    {THEMES[k].label}
-                  </button>
-                ))}
+              {/* Visual 2-Column Mini Grid Blueprint */}
+              <div>
+                <span className="field-label" style={{ marginBottom: 6 }}>
+                  網格排版預覽（拖曳下方區塊或撳 ↑ ↓ 調次序）
+                </span>
+                <div className="widget-mini-blueprint" aria-label="Widget 雙欄網格縮圖">
+                  {enabledWidgets.length === 0 ? (
+                    <span className="muted" style={{ gridColumn: "1 / -1", textAlign: "center", fontSize: "0.8rem" }}>
+                      未開啟任何 Widget
+                    </span>
+                  ) : (
+                    enabledWidgets.map((w) => (
+                      <div
+                        key={w.id}
+                        className={`widget-mini-block size-${w.size}`}
+                        style={{ gridColumn: w.colSpan === 2 ? "1 / -1" : "span 1" }}
+                      >
+                        <span>{WIDGET_META[w.type].icon} {w.label}</span>
+                        <span className="widget-mini-meta">
+                          {w.colSpan === 2 ? "全寬" : "半寬"} · {w.size.toUpperCase()}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
               </div>
-            </div>
 
-            <label className="field-label">
-              主標題
-              <input value={title} onChange={(e) => setTitle(e.target.value)} />
-            </label>
-            <label className="field-label">
-              副標題
-              <input value={subtitle} onChange={(e) => setSubtitle(e.target.value)} />
-            </label>
-            <label className="field-label">
-              頁尾浮水印 / 來源
-              <input value={footer} onChange={(e) => setFooter(e.target.value)} />
-            </label>
+              {/* Interactive Widget Stack */}
+              <div className="widget-editor-list">
+                {config.widgets.map((w, idx) => {
+                  const meta = WIDGET_META[w.type];
+                  return (
+                    <div
+                      key={w.id}
+                      draggable
+                      onDragStart={() => setDragIndex(idx)}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={() => {
+                        if (dragIndex !== null) reorderWidget(dragIndex, idx);
+                        setDragIndex(null);
+                      }}
+                      onDragEnd={() => setDragIndex(null)}
+                      className={`widget-editor-card${w.enabled ? " enabled" : ""}${dragIndex === idx ? " dragging" : ""}`}
+                    >
+                      <div className="widget-editor-top">
+                        <label className="checkbox-item" style={{ fontWeight: 700, color: w.enabled ? "var(--text)" : "var(--text-muted)" }}>
+                          <input
+                            type="checkbox"
+                            checked={w.enabled}
+                            onChange={(e) => updateWidget(w.id, { enabled: e.target.checked })}
+                          />
+                          <span>{meta.icon} {w.label}</span>
+                        </label>
+                        <div className="widget-editor-actions">
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-icon"
+                            title="上移"
+                            disabled={idx === 0}
+                            onClick={() => moveWidget(idx, -1)}
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-icon"
+                            title="下移"
+                            disabled={idx === config.widgets.length - 1}
+                            onClick={() => moveWidget(idx, 1)}
+                          >
+                            ↓
+                          </button>
+                        </div>
+                      </div>
 
-            <div className="checkbox-row">
-              <label className="checkbox-item">
-                <input type="checkbox" checked={showPoints} onChange={(e) => setShowPoints(e.target.checked)} />
-                顯示總分
-              </label>
-              {mode === "weekly" && (
-                <label className="checkbox-item">
-                  <input type="checkbox" checked={showMovement} onChange={(e) => setShowMovement(e.target.checked)} />
-                  顯示升跌 (▲/NEW)
-                </label>
+                      {w.enabled && (
+                        <div className="widget-editor-controls">
+                          {meta.supportsHalf && (
+                            <button
+                              type="button"
+                              className={`option-pill${w.colSpan === 1 ? " active" : ""}`}
+                              onClick={() => updateWidget(w.id, { colSpan: w.colSpan === 2 ? 1 : 2 })}
+                              title="切換全寬或雙欄半寬並排"
+                            >
+                              {w.colSpan === 2 ? "寬：全寬" : "寬：半寬 (1/2)"}
+                            </button>
+                          )}
+
+                          <div className="option-pills" style={{ gap: 4 }}>
+                            {(["sm", "md", "lg"] as WidgetSize[]).map((sz) => (
+                              <button
+                                key={sz}
+                                type="button"
+                                className={`option-pill${w.size === sz ? " active" : ""}`}
+                                style={{ padding: "3px 7px", fontSize: "0.75rem" }}
+                                onClick={() => updateWidget(w.id, { size: sz })}
+                              >
+                                {sz === "sm" ? "小" : sz === "md" ? "中" : "大"}
+                              </button>
+                            ))}
+                          </div>
+
+                          {w.type === "header" && (
+                            <button
+                              type="button"
+                              className="option-pill"
+                              style={{ padding: "3px 8px", fontSize: "0.75rem" }}
+                              onClick={() => updateWidget(w.id, { align: w.align === "left" ? "center" : "left" })}
+                            >
+                              {w.align === "left" ? "靠左對齊" : "置中對齊"}
+                            </button>
+                          )}
+
+                          {w.type === "rankings" && (
+                            <div className="widget-ranking-opts">
+                              <label>
+                                <span>由 #</span>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={20}
+                                  value={w.rankStart ?? 1}
+                                  onChange={(e) =>
+                                    updateWidget(w.id, { rankStart: Math.max(1, Math.min(20, Number(e.target.value) || 1)) })
+                                  }
+                                />
+                              </label>
+                              <label>
+                                <span>至 #</span>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={20}
+                                  value={w.rankEnd ?? 10}
+                                  onChange={(e) =>
+                                    updateWidget(w.id, { rankEnd: Math.max(1, Math.min(20, Number(e.target.value) || 10)) })
+                                  }
+                                />
+                              </label>
+                              <select
+                                aria-label="名次樣式"
+                                value={w.rowStyle ?? "moto"}
+                                onChange={(e) => updateWidget(w.id, { rowStyle: e.target.value as RowStyle })}
+                              >
+                                <option value="moto">賽車高對比條</option>
+                                <option value="card">圓角卡片</option>
+                                <option value="minimal">極簡線條</option>
+                              </select>
+                              <select
+                                aria-label="欄數"
+                                value={w.columns ?? 1}
+                                onChange={(e) => updateWidget(w.id, { columns: Number(e.target.value) as 1 | 2 })}
+                              >
+                                <option value={1}>單欄</option>
+                                <option value={2}>雙欄</option>
+                              </select>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Optional Top 1/2/3 Photo Uploader for MotoGP Podium / Champion cards */}
+              {showPodiumPhotoBox && (
+                <div className="podium-photo-box">
+                  <span className="field-label" style={{ marginBottom: 6 }}>
+                    🖼️ 三甲封面／歌手相片（可選，僅於本機瀏覽器合成）
+                  </span>
+                  <div className="podium-photo-grid">
+                    {([1, 2, 3] as const).map((rank) => {
+                      const item = items[rank - 1];
+                      const hasImg = Boolean(podiumImageUrls[rank]);
+                      return (
+                        <div key={rank} className="podium-photo-slot">
+                          <div className="podium-photo-label">
+                            <strong>#{rank}</strong>{" "}
+                            <span className="muted">{item ? item.artist : "—"}</span>
+                          </div>
+                          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                            <label className="btn btn-secondary btn-sm" style={{ cursor: "pointer", flex: 1, justifyContent: "center" }}>
+                              {hasImg ? "更換圖片" : "上傳圖片"}
+                              <input
+                                type="file"
+                                accept="image/*"
+                                style={{ display: "none" }}
+                                onChange={(e) => handleUploadPodiumImage(rank, e.target.files?.[0] ?? null)}
+                              />
+                            </label>
+                            {hasImg && (
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-icon"
+                                title="移除圖片"
+                                onClick={() => handleUploadPodiumImage(rank, null)}
+                              >
+                                ✕
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               )}
-              <label className="checkbox-item">
-                <input type="checkbox" checked={showMeta} onChange={(e) => setShowMeta(e.target.checked)} />
-                顯示榜數／冠軍數
-              </label>
             </div>
+          )}
+
+          {/* ===== TAB 2: CUSTOM COLORS & SHAPES ===== */}
+          {controlTab === "colors" && (
+            <div className="social-control-group">
+              <div>
+                <span className="field-label" style={{ marginBottom: 6 }}>精選配色主題</span>
+                <div className="option-pills">
+                  {COLOR_PRESETS.map((cp) => (
+                    <button
+                      key={cp.id}
+                      type="button"
+                      className={`option-pill${config.themeId === cp.id ? " active" : ""}`}
+                      onClick={() => applyColorPreset(cp.id)}
+                    >
+                      <span
+                        className="color-dot"
+                        style={{ background: cp.colors.bg1, borderColor: cp.colors.accent }}
+                        aria-hidden="true"
+                      />
+                      {cp.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <span className="field-label" style={{ marginBottom: 6 }}>背景紋理樣式</span>
+                <div className="option-pills">
+                  {(
+                    [
+                      { k: "stripes", l: "🏁 斜紋賽道" },
+                      { k: "gradient", l: "✨ 漸層光暈" },
+                      { k: "grid", l: "▦ 細微網格" },
+                      { k: "solid", l: "▭ 極簡純色" },
+                    ] as { k: BgPattern; l: string }[]
+                  ).map((item) => (
+                    <button
+                      key={item.k}
+                      type="button"
+                      className={`option-pill${config.bgPattern === item.k ? " active" : ""}`}
+                      onClick={() => setConfig((prev) => ({ ...prev, bgPattern: item.k }))}
+                    >
+                      {item.l}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <span className="field-label" style={{ marginBottom: 6 }}>Widget 卡片切角造型</span>
+                <div className="option-pills">
+                  {(
+                    [
+                      { k: "chamfer", l: "◢ 賽車斜切角" },
+                      { k: "rounded", l: "▢ 現代圓角" },
+                      { k: "sharp", l: "□ 俐落直角" },
+                    ] as { k: CardShape; l: string }[]
+                  ).map((item) => (
+                    <button
+                      key={item.k}
+                      type="button"
+                      className={`option-pill${config.cardShape === item.k ? " active" : ""}`}
+                      onClick={() => setConfig((prev) => ({ ...prev, cardShape: item.k }))}
+                    >
+                      {item.l}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <span className="field-label" style={{ marginBottom: 8 }}>自定義細項用色</span>
+                <div className="color-picker-grid">
+                  {(
+                    [
+                      { key: "bg1", label: "背景主色" },
+                      { key: "bg2", label: "背景條紋／漸層" },
+                      { key: "headerText", label: "大標題字色" },
+                      { key: "headerSubText", label: "副標題字色" },
+                      { key: "cardBg", label: "卡片／條列底色" },
+                      { key: "cardText", label: "卡片主文字色" },
+                      { key: "cardSubText", label: "卡片副文字色" },
+                      { key: "accent", label: "強調主色 (冠軍/分數)" },
+                      { key: "accent2", label: "次要點綴色" },
+                      { key: "up", label: "上升徽章色" },
+                    ] as { key: keyof SocialColors; label: string }[]
+                  ).map(({ key, label }) => (
+                    <label key={key} className="color-swatch-field">
+                      <input
+                        type="color"
+                        value={config.colors[key]}
+                        onChange={(e) => updateColor(key, e.target.value)}
+                      />
+                      <div>
+                        <span className="color-swatch-name">{label}</span>
+                        <span className="color-swatch-hex">{config.colors[key].toUpperCase()}</span>
+                      </div>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ===== TAB 3: FONTS & TEXT ===== */}
+          {controlTab === "fonts" && (
+            <div className="social-control-group">
+              <div>
+                <span className="field-label" style={{ marginBottom: 6 }}>字體風格</span>
+                <div className="font-preset-list">
+                  {(Object.keys(FONT_PRESETS) as FontPresetKey[]).map((fk) => {
+                    const fp = FONT_PRESETS[fk];
+                    return (
+                      <button
+                        key={fk}
+                        type="button"
+                        className={`font-preset-card${config.fontPreset === fk ? " active" : ""}`}
+                        onClick={() => setConfig((prev) => ({ ...prev, fontPreset: fk }))}
+                      >
+                        <strong style={{ fontFamily: fp.display }}>{fp.label} · TOP 10</strong>
+                        <span className="muted" style={{ fontSize: "0.78rem" }}>{fp.desc}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <label className="field-label">
+                字體大小比例（{Math.round(config.fontScale * 100)}%）
+                <input
+                  type="range"
+                  min={0.85}
+                  max={1.2}
+                  step={0.05}
+                  value={config.fontScale}
+                  onChange={(e) => setConfig((prev) => ({ ...prev, fontScale: Number(e.target.value) }))}
+                />
+              </label>
+
+              <div>
+                <span className="field-label" style={{ marginBottom: 6 }}>分數單位顯示</span>
+                <div className="option-pills">
+                  {(["PTS", "分"] as PointsUnit[]).map((u) => (
+                    <button
+                      key={u}
+                      type="button"
+                      className={`option-pill${config.pointsUnit === u ? " active" : ""}`}
+                      onClick={() => setConfig((prev) => ({ ...prev, pointsUnit: u }))}
+                    >
+                      {u === "PTS" ? "PTS（賽車／英文風格）" : "分（中文風格）"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <label className="field-label">
+                頂部品牌徽章文字
+                <input
+                  value={config.brandBadge}
+                  onChange={(e) => setConfig((prev) => ({ ...prev, brandBadge: e.target.value }))}
+                  placeholder="例如 CM會員共和榜"
+                />
+              </label>
+              <label className="field-label">
+                主標題
+                <input value={title} onChange={(e) => setTitle(e.target.value)} />
+              </label>
+              <label className="field-label">
+                副標題
+                <input value={subtitle} onChange={(e) => setSubtitle(e.target.value)} />
+              </label>
+              <label className="field-label">
+                頁尾浮水印／來源
+                <input value={footer} onChange={(e) => setFooter(e.target.value)} />
+              </label>
+
+              <div className="checkbox-row">
+                <label className="checkbox-item">
+                  <input
+                    type="checkbox"
+                    checked={config.uppercaseLatin}
+                    onChange={(e) => setConfig((prev) => ({ ...prev, uppercaseLatin: e.target.checked }))}
+                  />
+                  英文字母全大階
+                </label>
+                <label className="checkbox-item">
+                  <input
+                    type="checkbox"
+                    checked={config.showPoints}
+                    onChange={(e) => setConfig((prev) => ({ ...prev, showPoints: e.target.checked }))}
+                  />
+                  顯示總分
+                </label>
+                {mode === "weekly" && (
+                  <label className="checkbox-item">
+                    <input
+                      type="checkbox"
+                      checked={config.showMovement}
+                      onChange={(e) => setConfig((prev) => ({ ...prev, showMovement: e.target.checked }))}
+                    />
+                    顯示升跌 (▲/NEW)
+                  </label>
+                )}
+                <label className="checkbox-item">
+                  <input
+                    type="checkbox"
+                    checked={config.showMeta}
+                    onChange={(e) => setConfig((prev) => ({ ...prev, showMeta: e.target.checked }))}
+                  />
+                  顯示榜數／冠軍數
+                </label>
+              </div>
+            </div>
+          )}
+
+          {/* Save / Reset custom design */}
+          <div style={{ display: "flex", gap: 8, marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--border)" }}>
+            <button type="button" className="btn btn-secondary btn-sm" style={{ flex: 1 }} onClick={savePresetToBrowser}>
+              💾 記住我的設定
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={resetToDefault}>
+              ↺ 重設預設
+            </button>
           </div>
         </section>
       </div>
@@ -910,7 +1092,9 @@ export default function SocialStudio({
         <section className="panel">
           <div className="panel-head">
             <div>
-              <h2 className="panel-title">圖卡即時預覽（{ASPECT_DIM[aspect].w} × {ASPECT_DIM[aspect].h} px）</h2>
+              <h2 className="panel-title">
+                圖卡即時預覽（{ASPECT_DIM[config.aspect].w} × {ASPECT_DIM[config.aspect].h} px）
+              </h2>
               <p className="panel-sub">高清 PNG 直接適用 Instagram、Threads、Facebook 及論壇發帖</p>
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
