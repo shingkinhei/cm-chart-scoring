@@ -296,8 +296,12 @@ async function StatsContent({ sp }: { sp: StatsSearchParams }) {
                 />
               </StatsSection>
               <StatsSection id="artists" title="歌手統計"
-                subtitle={`${result.artistRows.length} 位・男／女／組合／合作分類`}>
-                <ArtistStatsSection rows={result.artistRows} embedded />
+                subtitle={`${result.artistRows.length} 位・男／女／組合／合作・本年新人 ${result.artistRows.filter((a) => a.debutYear === result.year).length} 位`}>
+                <ArtistStatsSection rows={result.artistRows} year={result.year} embedded />
+              </StatsSection>
+              <StatsSection id="rookies" title="本年新人（生力軍）"
+                subtitle={`${result.year} 年出道・${result.artistRows.filter((a) => a.debutYear === result.year).length} 位上榜新人`}>
+                <ArtistStatsSection rows={result.artistRows} year={result.year} rookieOnly embedded />
               </StatsSection>
               <StatsSection id="credits" title="幕後統計"
                 subtitle="詞／曲／編／監">
