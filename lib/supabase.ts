@@ -1323,7 +1323,7 @@ export async function getPeriodStats(params: {
   }).length;
   const trend: WeeklyTrend = {
     weeks: includedWeeks.map((w) => ({ year: w.year, week: w.week })),
-    series: songRows.slice(0, 5).map((r) => ({
+    series: songRows.slice(0, 20).map((r) => ({
       songId: r.songId, title: r.title, artist: r.artist,
       points: songWeekPoints.get(r.songId) ?? new Array(includedWeeks.length).fill(0),
     })),
@@ -1401,7 +1401,7 @@ export async function getChartStats(chartId: number) {
   }
   const trend: WeeklyTrend = {
     weeks: trendWeeks.map((w) => ({ year: w.year, week: w.week })),
-    series: songRows.slice(0, 5).map((r) => ({
+    series: songRows.slice(0, 20).map((r) => ({
       songId: r.songId, title: r.title, artist: r.artist,
       points: trendPoints.get(r.songId) ?? new Array(trendWeeks.length).fill(0),
     })),
@@ -1806,8 +1806,8 @@ export async function getDashboardData(): Promise<
 
   const { week, prevWeek, rows, weeks } = rankingRes;
   const targetWeekRow = weeks.find((w) => w.year === week.year && w.week === week.week);
-  const top5 = rows.slice(0, 5).filter((r): r is RankingRow & { songId: number } => r.songId !== undefined);
-  const top5Ids = top5.map((r) => r.songId);
+  const topTrendSongs = rows.slice(0, 15).filter((r): r is RankingRow & { songId: number } => r.songId !== undefined);
+  const topTrendIds = topTrendSongs.map((r) => r.songId);
 
   const weeksInYear = weeks
     .filter((w) => w.year === week.year)
@@ -1834,11 +1834,11 @@ export async function getDashboardData(): Promise<
     targetWeekRow
       ? supabase.from("chart_entries").select("chart_id").eq("week_id", targetWeekRow.id)
       : Promise.resolve({ data: [], error: null }),
-    top5Ids.length > 0 && recentWeekIds.length > 0
+    topTrendIds.length > 0 && recentWeekIds.length > 0
       ? supabase
           .from("weekly_ranking")
           .select("week_id, song_id, total_points")
-          .in("song_id", top5Ids)
+          .in("song_id", topTrendIds)
           .in("week_id", recentWeekIds)
       : Promise.resolve({ data: [], error: null }),
     yearWeekIds.length > 0
@@ -1897,7 +1897,7 @@ export async function getDashboardData(): Promise<
   }
   const trend: WeeklyTrend = {
     weeks: recentWeeks.map((w) => ({ year: w.year, week: w.week })),
-    series: top5.map((r) => ({
+    series: topTrendSongs.map((r) => ({
       songId: r.songId,
       title: r.title,
       artist: r.artist,

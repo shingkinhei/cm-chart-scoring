@@ -141,29 +141,77 @@ export default function ArtistStatsSection({
       {isRookieView && (
         <>
           <p className="muted" style={{ marginTop: 10 }}>
-            篩選條件：歌手出道年份（<code>debut_year</code>）為 <strong>{year} 年</strong> 嘅上榜歌手／組合。
+            篩選條件：歌手出道年份（<code>debut_year</code>）為 <strong>{year} 年</strong> 嘅上榜歌手／組合（可睇全部或細分男／女／組合）。
           </p>
-          {rookieRows.length > 0 && (
-            <div className="option-pills" role="tablist" aria-label="新人分類" style={{ marginBottom: 14 }}>
-              {ROOKIE_SUB_TABS.map((sub) => {
-                const count = sub.value === "all"
-                  ? rookieRows.length
-                  : rookieRows.filter((r) => r.artistType === sub.value).length;
-                if (sub.value !== "all" && count === 0) return null;
-                const active = rookieSubType === sub.value;
-                return (
-                  <button
-                    key={sub.value}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    className={`option-pill${active ? " active" : ""}`}
-                    onClick={() => setRookieSubType(sub.value)}
-                  >
-                    {sub.label}（{count}）
-                  </button>
-                );
-              })}
+          <div className="tab-bar" role="tablist" aria-label="本年新人細分分類" style={{ marginTop: 10, marginBottom: 14 }}>
+            {ROOKIE_SUB_TABS.map((sub) => {
+              const count = sub.value === "all"
+                ? rookieRows.length
+                : rookieRows.filter((r) => r.artistType === sub.value).length;
+              // Always keep 全部新人 / 男新人 / 女新人 / 組合新人 visible; only hide 合作/未分類 if 0
+              const coreRookieTab =
+                sub.value === "all" || sub.value === "male" || sub.value === "female" || sub.value === "group";
+              if (!coreRookieTab && count === 0) return null;
+              const active = rookieSubType === sub.value;
+              return (
+                <button
+                  key={sub.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  className={`tab-btn${active ? " active" : ""}`}
+                  onClick={() => setRookieSubType(sub.value)}
+                >
+                  {sub.label}
+                  <span className="tab-count">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {rookieSubType === "all" && rookieRows.length > 0 && (
+            <div className="table-wrap" style={{ marginBottom: 16 }}>
+              <table className="chart">
+                <thead>
+                  <tr>
+                    <th>新人分類</th>
+                    <th className="num">人數</th>
+                    <th className="num">總分</th>
+                    <th className="num hide-sm">冠軍</th>
+                    <th>分類領先</th>
+                    <th className="num">領先分數</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(["male", "female", "group", "mixed", "unknown"] as ArtistType[]).map((t) => {
+                    const ofType = rookieRows.filter((r) => r.artistType === t);
+                    const isCore = t === "male" || t === "female" || t === "group";
+                    if (!isCore && ofType.length === 0) return null;
+                    const label = ROOKIE_SUB_TABS.find((x) => x.value === t)?.label ?? ARTIST_TYPE_LABEL[t];
+                    const top = ofType[0] ?? null;
+                    return (
+                      <tr key={t}>
+                        <td>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => setRookieSubType(t)}
+                          >
+                            {label}
+                          </button>
+                        </td>
+                        <td className="num">{ofType.length}</td>
+                        <td className="num">{formatPoints(ofType.reduce((s, r) => s + r.totalPoints, 0))}</td>
+                        <td className="num hide-sm">{ofType.reduce((s, r) => s + r.champions, 0)}</td>
+                        <td className="song-title">
+                          {top ? <Link href={`/artists/${top.artistId}`}>{top.name}</Link> : "—"}
+                        </td>
+                        <td className="num">{top ? formatPoints(top.totalPoints) : "—"}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
         </>
