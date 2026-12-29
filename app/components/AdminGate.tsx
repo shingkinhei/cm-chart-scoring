@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { getSupabase } from "@/lib/supabase";
 
@@ -48,5 +49,40 @@ export function AdminOnly({
 }) {
   const { isAdmin, authReady } = useIsAdmin();
   if (!authReady || !isAdmin) return <>{fallback}</>;
+  return <>{children}</>;
+}
+
+export function AdminPageGate({
+  children,
+  title = "只限管理員存取",
+  description = "此功能屬於管理員專用工具，請先以管理員帳戶登入後使用。",
+}: {
+  children: ReactNode;
+  title?: string;
+  description?: string;
+}) {
+  const { isAdmin, authReady, email } = useIsAdmin();
+
+  if (!authReady) {
+    return <p className="muted">驗證管理員權限中…</p>;
+  }
+
+  if (!isAdmin) {
+    return (
+      <section className="admin-card">
+        <h2>{title}</h2>
+        <p className="muted">
+          {email
+            ? `目前登入帳戶（${email}）並非管理員，未能使用此功能。`
+            : description}
+        </p>
+        <div className="admin-row" style={{ marginBottom: 0 }}>
+          <Link href="/admin" className="btn">前往管理員登入 →</Link>
+          <Link href="/" className="btn btn-secondary">返回首頁</Link>
+        </div>
+      </section>
+    );
+  }
+
   return <>{children}</>;
 }

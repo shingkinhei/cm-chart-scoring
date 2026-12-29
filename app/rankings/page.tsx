@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getRanking, type RankingRow } from "@/lib/supabase";
 import YearWeekSelector from "@/app/YearWeekSelector";
 import MovementBadge from "@/app/components/MovementBadge";
+import { AdminOnly } from "@/app/components/AdminGate";
 
 export const dynamic = "force-dynamic";
 
@@ -106,12 +107,14 @@ export default async function RankingsPage({
         </div>
         {result.status === "ok" && (
           <div className="page-head-actions">
-            <Link
-              href={`/social?mode=weekly&year=${result.week.year}&week=${result.week.week}`}
-              className="btn"
-            >
-              📣 製作本週 Social Media 圖卡
-            </Link>
+            <AdminOnly>
+              <Link
+                href={`/social?mode=weekly&year=${result.week.year}&week=${result.week.week}`}
+                className="btn"
+              >
+                📣 製作本週 Social Media 圖卡
+              </Link>
+            </AdminOnly>
             <Link href="/submit" className="btn btn-secondary">＋ 榜主交榜</Link>
           </div>
         )}

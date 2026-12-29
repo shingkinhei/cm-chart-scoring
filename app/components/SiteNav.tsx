@@ -9,7 +9,6 @@ const PUBLIC_PRIMARY_LINKS = [
   { href: "/", label: "總覽 Dashboard" },
   { href: "/rankings", label: "每週名次" },
   { href: "/stats", label: "走勢統計" },
-  { href: "/social", label: "Social 出圖" },
 ];
 
 const DATABASE_LINKS = [
@@ -26,6 +25,7 @@ const PUBLIC_EXTRA_LINKS = [
 
 const ADMIN_LINKS = [
   { href: "/admin", label: "管理員工作台" },
+  { href: "/social", label: "Social 出圖工作室" },
   { href: "/admin#admin-allocation", label: "榜分配／交榜審核" },
   { href: "/admin#admin-future-allocation", label: "未來交榜編排" },
   { href: "/admin#admin-pins", label: "交榜 PIN 碼管理" },
@@ -84,7 +84,10 @@ export default function SiteNav() {
   const dbActive =
     DATABASE_LINKS.some((l) => isActive(l.href)) ||
     PUBLIC_EXTRA_LINKS.some((l) => isActive(l.href));
-  const adminActive = pathname.startsWith("/admin") || pathname.startsWith("/settings");
+  const adminActive =
+    pathname.startsWith("/admin") ||
+    pathname.startsWith("/settings") ||
+    pathname.startsWith("/social");
 
   return (
     <div className="site-header-wrap">
@@ -189,7 +192,6 @@ export default function SiteNav() {
           <Link href="/submit" className={isActive("/submit") ? "active" : undefined}>＋ 榜主交榜</Link>
           <Link href="/rankings" className={isActive("/rankings") ? "active" : undefined}>每週名次</Link>
           <Link href="/stats" className={isActive("/stats") ? "active" : undefined}>走勢統計</Link>
-          <Link href="/social" className={isActive("/social") ? "active" : undefined}>Social 出圖</Link>
           <Link href="/songs" className={isActive("/songs") ? "active" : undefined}>歌曲查詢</Link>
           <Link href="/artists" className={isActive("/artists") ? "active" : undefined}>歌手查詢</Link>
           <Link href="/charts" className={isActive("/charts") ? "active" : undefined}>會員榜單</Link>
@@ -198,7 +200,10 @@ export default function SiteNav() {
           {isAdmin && (
             <>
               <Link href="/admin" className={isActive("/admin") ? "active" : undefined}>管理員工作台</Link>
+              <Link href="/social" className={isActive("/social") ? "active" : undefined}>Social 出圖</Link>
               <Link href="/admin#admin-allocation">榜分配／審核</Link>
+              <Link href="/admin#admin-future-allocation">未來交榜編排</Link>
+              <Link href="/admin#admin-pins">交榜 PIN 碼</Link>
               <Link href="/admin#admin-songs">歌曲管理</Link>
               <Link href="/admin#admin-artists">歌手管理</Link>
               <Link href="/settings" className={isActive("/settings") ? "active" : undefined}>系統設定</Link>

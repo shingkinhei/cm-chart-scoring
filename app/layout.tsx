@@ -21,7 +21,6 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               <Link href="/rankings">每週名次</Link>
               <Link href="/stats">走勢統計</Link>
               <Link href="/submit">榜主交榜</Link>
-              <Link href="/social">Social 出圖</Link>
               <Link href="/rules">計分規則</Link>
               <Link href="/admin" style={{ opacity: 0.7 }}>管理員登入</Link>
             </div>

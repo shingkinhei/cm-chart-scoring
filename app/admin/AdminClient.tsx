@@ -978,6 +978,9 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
             📅 榜單與年份管理
             <span className="tab-count">{charts.length}</span>
           </button>
+          <Link href={socialHref} className="tab-btn" style={{ textDecoration: "none" }}>
+            📣 Social 出圖工作室 →
+          </Link>
         </div>
       )}
 

@@ -10,15 +10,21 @@ const PUBLIC_QUICK_LINKS = [
   { href: "/rankings", label: "每週完整名次", desc: "查閱歷週聯榜 Top 10 同完整得分" },
   { href: "/stats", label: "本年及季度走勢統計", desc: "歌曲、歌手、幕後詞曲編監及榜主分析" },
   { href: "/submit", label: "榜主入榜交榜", desc: "快速載入上週名次、點選候選歌提交" },
-  { href: "/social", label: "Social Media 出圖工作室", desc: "一鍵生成 IG / Story / 論壇榜單圖卡及文案" },
   { href: "/rotating", label: "輪流榜時間表", desc: "查閱本週及未來輪流榜交榜情況" },
 ];
 
-const ADMIN_QUICK_LINK = {
-  href: "/admin",
-  label: "管理員資料整理",
-  desc: "審核榜主提交、榜分配、歌曲與歌手管理及系統設定",
-};
+const ADMIN_QUICK_LINKS = [
+  {
+    href: "/admin",
+    label: "管理員資料整理",
+    desc: "審核榜主提交、榜分配、歌曲與歌手管理及系統設定",
+  },
+  {
+    href: "/social",
+    label: "Social Media 出圖工作室",
+    desc: "自定義 Widget 網格、用色及字體生成高清榜單圖卡及文案",
+  },
+];
 
 export default async function HomePage() {
   const result = await getDashboardData();
@@ -29,11 +35,13 @@ export default async function HomePage() {
         <div className="page-head">
           <div>
             <h1 className="page-head-title">聯榜總覽儀表板</h1>
-            <p className="page-head-sub">CM會員共和榜每週聯榜計分、走勢追蹤、榜主交榜與 Social Media 出圖。</p>
+            <p className="page-head-sub">CM會員共和榜每週聯榜計分、走勢追蹤與榜主交榜。</p>
           </div>
           <div className="page-head-actions">
             <Link href="/submit" className="btn">＋ 榜主交榜</Link>
-            <Link href="/social" className="btn btn-secondary">📣 Social 出圖（示範預覽）</Link>
+            <AdminOnly>
+              <Link href="/social" className="btn btn-secondary">📣 Social 出圖</Link>
+            </AdminOnly>
           </div>
         </div>
 
@@ -42,8 +50,7 @@ export default async function HomePage() {
             <p>
               <strong>尚未接駁 Supabase。</strong>請於環境變數設定{" "}
               <code>NEXT_PUBLIC_SUPABASE_URL</code> 及 <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code> 後即可載入即時榜單數據。
-              你亦可以先到 <Link href="/social">Social 出圖工作室</Link> 試用範本預覽，或查閱{" "}
-              <Link href="/rules">計分規則</Link>。
+              你亦可以先查閱 <Link href="/rules">計分規則</Link>。
             </p>
           </div>
         )}
@@ -70,10 +77,12 @@ export default async function HomePage() {
               </Link>
             ))}
             <AdminOnly>
-              <Link href={ADMIN_QUICK_LINK.href} className="quick-link-card">
-                <strong>{ADMIN_QUICK_LINK.label}</strong>
-                <span>{ADMIN_QUICK_LINK.desc}</span>
-              </Link>
+              {ADMIN_QUICK_LINKS.map((item) => (
+                <Link key={item.href} href={item.href} className="quick-link-card">
+                  <strong>{item.label}</strong>
+                  <span>{item.desc}</span>
+                </Link>
+              ))}
             </AdminOnly>
           </div>
         </section>
@@ -112,9 +121,11 @@ export default async function HomePage() {
         </div>
         <div className="page-head-actions">
           <Link href="/submit" className="btn">＋ 榜主交榜</Link>
-          <Link href={`/social?mode=weekly&year=${d.week.year}&week=${d.week.week}`} className="btn btn-secondary">
-            📣 出 Social Media 圖
-          </Link>
+          <AdminOnly>
+            <Link href={`/social?mode=weekly&year=${d.week.year}&week=${d.week.week}`} className="btn btn-secondary">
+              📣 出 Social Media 圖
+            </Link>
+          </AdminOnly>
           <Link href={`/rankings?year=${d.week.year}&week=${d.week.week}`} className="btn btn-ghost">
             完整排名 →
           </Link>
@@ -214,9 +225,11 @@ export default async function HomePage() {
                 <p className="panel-sub">只計入頭 10 位週數先會計入官方年度累計分</p>
               </div>
               <div style={{ display: "flex", gap: 8 }}>
-                <Link href={`/social?mode=weekly&year=${d.week.year}&week=${d.week.week}`} className="btn btn-secondary btn-sm">
-                  出圖 / 文案
-                </Link>
+                <AdminOnly>
+                  <Link href={`/social?mode=weekly&year=${d.week.year}&week=${d.week.week}`} className="btn btn-secondary btn-sm">
+                    出圖 / 文案
+                  </Link>
+                </AdminOnly>
                 <Link href={`/rankings?year=${d.week.year}&week=${d.week.week}`} className="btn btn-ghost btn-sm">
                   全部 {d.rows.length} 首 →
                 </Link>
@@ -403,10 +416,12 @@ export default async function HomePage() {
             </Link>
           ))}
           <AdminOnly>
-            <Link href={ADMIN_QUICK_LINK.href} className="quick-link-card">
-              <strong>{ADMIN_QUICK_LINK.label}</strong>
-              <span>{ADMIN_QUICK_LINK.desc}</span>
-            </Link>
+            {ADMIN_QUICK_LINKS.map((item) => (
+              <Link key={item.href} href={item.href} className="quick-link-card">
+                <strong>{item.label}</strong>
+                <span>{item.desc}</span>
+              </Link>
+            ))}
           </AdminOnly>
         </div>
       </section>

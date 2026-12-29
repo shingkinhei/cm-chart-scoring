@@ -1,9 +1,11 @@
+import Link from "next/link";
 import {
   getPeriodStats,
   getRanking,
   type RankingRow,
   type WeekRow,
 } from "@/lib/supabase";
+import { AdminPageGate } from "@/app/components/AdminGate";
 import SocialStudio, { type SocialItem } from "./SocialStudio";
 
 export const dynamic = "force-dynamic";
@@ -166,31 +168,39 @@ export default async function SocialPage({
         <div>
           <h1 className="page-head-title">Social Media 出圖與文案工作室</h1>
           <p className="page-head-sub">
-            自由配搭 Widget 網格（支援 MotoGP 三甲頒獎台、Bento 雙欄網格）、自定義配色、切角造型與字體，一鍵匯出高清 PNG 圖卡。
+            管理員專用：自由配搭 Widget 網格（支援 MotoGP 三甲頒獎台、Bento 雙欄網格）、自定義配色、切角造型與字體，一鍵匯出高清 PNG 圖卡。
           </p>
         </div>
-        {isDemo && <span className="badge badge-sky">示範預覽模式（未接駁 Supabase）</span>}
+        <div className="page-head-actions">
+          <Link href="/admin" className="btn btn-secondary btn-sm">← 返回管理員工作台</Link>
+          {isDemo && <span className="badge badge-sky">示範預覽模式（未接駁 Supabase）</span>}
+        </div>
       </div>
 
-      {errorMessage && (
-        <div className="notice notice-danger">
-          <p><strong>讀取資料失敗：</strong>{errorMessage}</p>
-        </div>
-      )}
+      <AdminPageGate
+        title="Social Media 出圖只限管理員使用"
+        description="請先以管理員帳戶登入，先可以使用 Social Media 圖卡與文案工作室。"
+      >
+        {errorMessage && (
+          <div className="notice notice-danger">
+            <p><strong>讀取資料失敗：</strong>{errorMessage}</p>
+          </div>
+        )}
 
-      <SocialStudio
-        mode={mode}
-        year={selectedYear}
-        week={selectedWeek}
-        period={selectedPeriod}
-        quarter={selectedQuarter}
-        years={years}
-        weeks={weeks}
-        items={items}
-        defaultTitle={headingLabel}
-        defaultSubtitle={subLabel}
-        isDemo={isDemo}
-      />
+        <SocialStudio
+          mode={mode}
+          year={selectedYear}
+          week={selectedWeek}
+          period={selectedPeriod}
+          quarter={selectedQuarter}
+          years={years}
+          weeks={weeks}
+          items={items}
+          defaultTitle={headingLabel}
+          defaultSubtitle={subLabel}
+          isDemo={isDemo}
+        />
+      </AdminPageGate>
     </main>
   );
 }

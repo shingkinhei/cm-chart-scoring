@@ -9,6 +9,7 @@ import StatsLoading from "./StatsLoading";
 import ArtistStatsSection from "./ArtistStatsSection";
 import StatsSection, { StatsSectionToolbar } from "./StatsSection";
 import { BarChart, PointsTrendChart } from "@/app/components/Charts";
+import { AdminOnly } from "@/app/components/AdminGate";
 
 export const dynamic = "force-dynamic";
 
@@ -212,20 +213,22 @@ async function StatsContent({ sp }: { sp: StatsSearchParams }) {
               </p>
             </div>
             {!result.chart && (
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <Link
-                  href={`/social?mode=stats-songs&year=${result.year}&period=${result.period === "quarter" ? "quarter" : "year"}&quarter=${result.quarter}`}
-                  className="btn btn-sm"
-                >
-                  📣 出歌曲 Top 10 圖
-                </Link>
-                <Link
-                  href={`/social?mode=stats-artists&year=${result.year}&period=${result.period === "quarter" ? "quarter" : "year"}&quarter=${result.quarter}`}
-                  className="btn btn-secondary btn-sm"
-                >
-                  🎤 出歌手 Top 10 圖
-                </Link>
-              </div>
+              <AdminOnly>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <Link
+                    href={`/social?mode=stats-songs&year=${result.year}&period=${result.period === "quarter" ? "quarter" : "year"}&quarter=${result.quarter}`}
+                    className="btn btn-sm"
+                  >
+                    📣 出歌曲 Top 10 圖
+                  </Link>
+                  <Link
+                    href={`/social?mode=stats-artists&year=${result.year}&period=${result.period === "quarter" ? "quarter" : "year"}&quarter=${result.quarter}`}
+                    className="btn btn-secondary btn-sm"
+                  >
+                    🎤 出歌手 Top 10 圖
+                  </Link>
+                </div>
+              </AdminOnly>
             )}
           </div>
 
