@@ -688,7 +688,8 @@ export type ArtistSongRole = "lead" | "featured";
 export type ArtistMappedSong = {
   id: number; title: string; role: ArtistSongRole;
   leadArtist: string; collaborators: string | null;
-  releaseDate: string | null; language: string | null;
+  releaseDate: string | null; releaseYear: number | null;
+  chartedYears: number[]; language: string | null;
   bestRank: number | null; totalPoints: number;
   /** Points credited to this artist: lead = full, featured = half. */
   creditedPoints: number;
@@ -711,7 +712,7 @@ async function loadArtistMappingData(range?: TimeRangeQuery) {
     fetchAllRows<any>(supabase, (f, t) => supabase.from("artists")
       .select("id, name, artist_type, debut_year").order("name").order("id").range(f, t)),
     fetchAllRows<any>(supabase, (f, t) => supabase.from("songs")
-      .select("id, title, primary_artist_id, collaborators, release_date, language")
+      .select("id, title, primary_artist_id, collaborators, release_date, release_year, language")
       .order("title").order("id").range(f, t)),
     fetchAllRows<any>(supabase, (f, t) => supabase.from("song_artists")
       .select("song_id, artist_id, role").order("song_id").order("artist_id").range(f, t)),
@@ -731,23 +732,29 @@ async function loadArtistMappingData(range?: TimeRangeQuery) {
   if (err) return { status: "error" as const, message: err };
 
   const { includedWeekIds, meta: timeRange } = resolveTimeRange(weeksRes.rows, yearRows, range);
+  const weekYearById = new Map<number, number>(
+    (weeksRes.rows as { id: number; year: number }[]).map((w) => [w.id, w.year]),
+  );
 
   const artists = artistsRes.rows as { id: number; name: string; artist_type: string | null; debut_year: number | null }[];
   const songs = songsRes.rows as {
     id: number; title: string; primary_artist_id: number;
-    collaborators: string | null; release_date: string | null; language: string | null;
+    collaborators: string | null; release_date: string | null;
+    release_year: number | null; language: string | null;
   }[];
   const links = linksRes.rows as { song_id: number; artist_id: number; role: string }[];
 
-  type Agg = { points: number; champions: number; weeks: number; bestRank: number | null };
+  type Agg = { points: number; champions: number; weeks: number; bestRank: number | null; years: Set<number> };
   const agg = new Map<number, Agg>();
   for (const r of rankingRes.rows as any[]) {
     if (includedWeekIds !== null && !includedWeekIds.has(r.week_id)) continue;
-    const a = agg.get(r.song_id) ?? { points: 0, champions: 0, weeks: 0, bestRank: null };
+    const a = agg.get(r.song_id) ?? { points: 0, champions: 0, weeks: 0, bestRank: null, years: new Set<number>() };
     if (r.rank <= 10) a.points += r.total_points;
     if (r.rank === 1) a.champions += 1;
     a.weeks += 1;
     a.bestRank = a.bestRank === null ? r.rank : Math.min(a.bestRank, r.rank);
+    const wy = weekYearById.get(r.week_id);
+    if (wy) a.years.add(wy);
     agg.set(r.song_id, a);
   }
 
@@ -777,11 +784,17 @@ async function loadArtistMappingData(range?: TimeRangeQuery) {
       if (!role) continue;
       if (includedWeekIds !== null && !agg.has(s.id)) continue;
       const a = agg.get(s.id);
+      const chartedYears = a ? [...a.years].sort((x, y) => x - y) : [];
+      const dateYear = s.release_date ? Number(s.release_date.slice(0, 4)) : null;
+      const releaseYear = s.release_year ?? (dateYear && Number.isInteger(dateYear) ? dateYear : null);
       mapped.push({
         id: s.id, title: s.title, role,
         leadArtist: artistNameById.get(s.primary_artist_id) ?? "—",
         collaborators: s.collaborators ?? null,
-        releaseDate: s.release_date ?? null, language: s.language ?? null,
+        releaseDate: s.release_date ?? null,
+        releaseYear,
+        chartedYears,
+        language: s.language ?? null,
         bestRank: a?.bestRank ?? null, totalPoints: a?.points ?? 0,
         // Official artist method: lead full points, featured half.
         creditedPoints: (a?.points ?? 0) * (role === "lead" ? 1 : 0.5),
@@ -791,6 +804,7 @@ async function loadArtistMappingData(range?: TimeRangeQuery) {
     mapped.sort((x, y) =>
       (x.role === y.role ? 0 : x.role === "lead" ? -1 : 1) ||
       y.totalPoints - x.totalPoints ||
+      (y.releaseYear ?? 0) - (x.releaseYear ?? 0) ||
       (y.releaseDate ?? "").localeCompare(x.releaseDate ?? "") ||
       x.title.localeCompare(y.title, "zh-Hant"));
     mappedByArtist.set(artist.id, mapped);

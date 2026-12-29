@@ -46,43 +46,49 @@ export default async function ArtistDetailPage({
           <p>呢位歌手暫時未有對應歌曲。</p>
         </div>
       ) : (
-        <table className="chart">
-          <thead>
-            <tr>
-              <th>歌曲</th>
-              <th>角色</th>
-              <th className="hide-sm">主唱／合唱</th>
-              <th className="hide-sm">派台日期</th>
-              <th className="num">聯榜最高</th>
-              <th className="num hide-sm">上榜週數</th>
-              <th className="num">計入分數</th>
-            </tr>
-          </thead>
-          <tbody>
-            {songs.map((s) => (
-              <tr key={`${s.role}-${s.id}`} className={s.bestRank === 1 ? "champion" : ""}>
-                <td className="song-title">
-                  <Link href={`/songs/${s.id}`}>{s.title}</Link>
-                </td>
-                <td>
-                  <span className="tag">{s.role === "lead" ? "主唱" : "合唱"}</span>
-                </td>
-                <td className="hide-sm">
-                  {s.role === "lead"
-                    ? (s.collaborators ? `合唱：${s.collaborators}` : "—")
-                    : `主唱：${s.leadArtist}`}
-                </td>
-                <td className="hide-sm">{s.releaseDate ?? "—"}</td>
-                <td className="num">{s.bestRank ?? "—"}</td>
-                <td className="num hide-sm">{s.weeksCharted || "—"}</td>
-                <td className="num">{formatPoints(s.creditedPoints)}
-                  {s.role === "featured" && s.totalPoints > 0 && (
-                    <span className="muted">（歌曲 {formatPoints(s.totalPoints)}）</span>
-                  )}</td>
+        <div className="table-wrap">
+          <table className="chart">
+            <thead>
+              <tr>
+                <th>歌曲</th>
+                <th className="num">年份</th>
+                <th>角色</th>
+                <th className="hide-sm">主唱／合唱</th>
+                <th className="hide-sm">派台日期</th>
+                <th className="num">聯榜最高</th>
+                <th className="num hide-sm">上榜週數</th>
+                <th className="num">計入分數</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {songs.map((s) => (
+                <tr key={`${s.role}-${s.id}`} className={s.bestRank === 1 ? "champion" : ""}>
+                  <td className="song-title">
+                    <Link href={`/songs/${s.id}`}>{s.title}</Link>
+                  </td>
+                  <td className="num">
+                    {s.releaseYear ?? (s.chartedYears.length ? s.chartedYears.join("／") : "—")}
+                  </td>
+                  <td>
+                    <span className="tag">{s.role === "lead" ? "主唱" : "合唱"}</span>
+                  </td>
+                  <td className="hide-sm">
+                    {s.role === "lead"
+                      ? (s.collaborators ? `合唱：${s.collaborators}` : "—")
+                      : `主唱：${s.leadArtist}`}
+                  </td>
+                  <td className="hide-sm">{s.releaseDate ?? "—"}</td>
+                  <td className="num">{s.bestRank ?? "—"}</td>
+                  <td className="num hide-sm">{s.weeksCharted || "—"}</td>
+                  <td className="num">{formatPoints(s.creditedPoints)}
+                    {s.role === "featured" && s.totalPoints > 0 && (
+                      <span className="muted">（歌曲 {formatPoints(s.totalPoints)}）</span>
+                    )}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </main>
   );
