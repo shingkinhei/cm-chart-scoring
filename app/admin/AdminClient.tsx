@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase";
+import { compareEnThenStroke } from "@/lib/sort";
 import ForumImport from "./ForumImport";
 import ArtistMapping from "./ArtistMapping";
 import SongReleaseYear from "./SongReleaseYear";
@@ -177,8 +178,12 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
       form_active_date: c.form_active_date ?? "",
       to_active_date: c.to_active_date ?? "",
     }])));
-    setArtists((artistsRes.data ?? []) as Artist[]);
-    setSongs((songsRes.data ?? []) as Song[]);
+    setArtists(
+      ((artistsRes.data ?? []) as Artist[]).slice().sort((a, b) => compareEnThenStroke(a.name, b.name)),
+    );
+    setSongs(
+      ((songsRes.data ?? []) as Song[]).slice().sort((a, b) => compareEnThenStroke(a.title, b.title)),
+    );
     if (!entriesRes.error) {
       const weekYear = new Map(loadedWeeks.map((w) => [w.id, w.year]));
       const bySong: Record<number, Set<number>> = {};

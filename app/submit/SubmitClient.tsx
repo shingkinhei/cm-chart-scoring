@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { getSupabase } from "@/lib/supabase";
+import { collaboratorsInclude, getSupabase } from "@/lib/supabase";
 import {
   applyChartEntries, ensureWeek, normalizeName, validateRows, type SubmitRow,
 } from "@/lib/chart-submit";
+import { compareEnThenStroke } from "@/lib/sort";
 
 const ADMIN_EMAIL = "shingkinhei@gmail.com";
 const MAX_ROWS = 20;
@@ -14,11 +15,40 @@ const RECENT_WEEKS = 8;
 type Chart = { id: number; name: string; kind: string; active: boolean; year: number; owner_name: string | null };
 type Week = { id: number; year: number; week: number; starts_on?: string | null };
 type Artist = { id: number; name: string };
-type Song = { id: number; title: string; normalized_title: string; primary_artist_id: number; collaborators: string | null; release_year: number | null };
-// source: "candidate" = 派台候選歌曲下拉揀選；"custom" = 非派台／自薦歌曲自由填寫
-type Row = { title: string; artist: string; collaborators: string; year: string; songId: number | null; source: "candidate" | "custom" | "" };
+type Song = {
+  id: number;
+  title: string;
+  normalized_title: string;
+  primary_artist_id: number;
+  collaborators: string | null;
+  release_year: number | null;
+  release_date?: string | null;
+};
+type SongArtistLink = { song_id: number; artist_id: number; role: string };
 
-const emptyRow = (): Row => ({ title: "", artist: "", collaborators: "", year: "", songId: null, source: "" });
+// source: "candidate" = 派台候選歌曲下拉揀選；"custom" = 非派台／自薦歌曲自由填寫
+type Row = {
+  title: string;
+  artist: string;
+  collaborators: string;
+  year: string;
+  songId: number | null;
+  source: "candidate" | "custom" | "";
+  /** Per-row mapping filters: null = follow defaultReleaseYear */
+  filterYear: number | "all" | null;
+  filterArtistId: number | null;
+};
+
+const emptyRow = (): Row => ({
+  title: "",
+  artist: "",
+  collaborators: "",
+  year: "",
+  songId: null,
+  source: "",
+  filterYear: null,
+  filterArtistId: null,
+});
 const emptyRows = (): Row[] => Array.from({ length: MAX_ROWS }, emptyRow);
 
 function fmtDate(d: Date): string {
@@ -43,6 +73,15 @@ function weekPeriodLabel(year: number | null, week: number, weeks: Week[]): stri
   return `${year} 年第 ${week} 週（約 ${fmtDate(monday)} 至 ${fmtDate(sunday)}）`;
 }
 
+function releaseYearOfSong(s: Song): number | null {
+  if (s.release_year) return s.release_year;
+  if (s.release_date) {
+    const y = Number(s.release_date.slice(0, 4));
+    if (Number.isInteger(y)) return y;
+  }
+  return null;
+}
+
 export default function SubmitClient({
   initialYear, initialWeek, initialChartId,
 }: {
@@ -54,6 +93,7 @@ export default function SubmitClient({
   const [weeks, setWeeks] = useState<Week[]>([]);
   const [artists, setArtists] = useState<Artist[]>([]);
   const [songs, setSongs] = useState<Song[]>([]);
+  const [songLinks, setSongLinks] = useState<SongArtistLink[]>([]);
   const [candidateIds, setCandidateIds] = useState<Set<number>>(new Set());
   const [candidateWeeks, setCandidateWeeks] = useState<string>("");
   const [year, setYear] = useState<number | null>(null);
@@ -65,9 +105,15 @@ export default function SubmitClient({
   const [rows, setRows] = useState<Row[]>(emptyRows());
   const [existing, setExisting] = useState(false);
   const [showTop20, setShowTop20] = useState(false);
-  const [search, setSearch] = useState("");
-  const [sortBy, setSortBy] = useState<"title" | "artist">("title");
+
+  // Global / quick-picker filters
+  const [defaultReleaseYear, setDefaultReleaseYear] = useState<number | "all">("all");
   const [scope, setScope] = useState<"recent" | "all">("recent");
+  const [search, setSearch] = useState("");
+  const [pickerYear, setPickerYear] = useState<number | "all">("all");
+  const [pickerArtistId, setPickerArtistId] = useState<number | null>(null);
+  const [sortBy, setSortBy] = useState<"title" | "artist">("artist");
+
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -85,28 +131,86 @@ export default function SubmitClient({
     [weeks, charts, initialYear],
   );
   const chartsInYear = charts.filter((c) => year === null || c.year === year);
+
+  const sortedArtists = useMemo(
+    () => [...artists].sort((a, b) => compareEnThenStroke(a.name, b.name)),
+    [artists],
+  );
   const artistNameMap = useMemo(() => new Map(artists.map((a) => [a.id, a.name])), [artists]);
   const artistName = useCallback(
     (id: number) => artistNameMap.get(id) ?? "",
     [artistNameMap],
   );
 
+  // Featured artist mapping per song
+  const featuredArtistsBySong = useMemo(() => {
+    const map = new Map<number, Set<number>>();
+    for (const l of songLinks) {
+      if (l.role === "primary") continue;
+      let set = map.get(l.song_id);
+      if (!set) { set = new Set(); map.set(l.song_id, set); }
+      set.add(l.artist_id);
+    }
+    return map;
+  }, [songLinks]);
+
+  const songHasArtist = useCallback((song: Song, artistId: number): boolean => {
+    if (song.primary_artist_id === artistId) return true;
+    if (featuredArtistsBySong.get(song.id)?.has(artistId)) return true;
+    const targetName = artistNameMap.get(artistId);
+    if (targetName && collaboratorsInclude(song.collaborators, targetName)) return true;
+    return false;
+  }, [featuredArtistsBySong, artistNameMap]);
+
+  const songReleaseYears = useMemo(() => {
+    const set = new Set<number>();
+    for (const s of songs) {
+      const y = releaseYearOfSong(s);
+      if (y !== null) set.add(y);
+    }
+    if (year !== null) set.add(year);
+    return [...set].sort((a, b) => b - a);
+  }, [songs, year]);
+
   useEffect(() => {
     if (!supabase) return;
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
     const { data: sub } = supabase.auth.onAuthStateChange((_e, next) => setSession(next));
+
+    async function fetchAll<T>(
+      query: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+    ): Promise<{ rows: T[]; error?: string }> {
+      const out: T[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error: err } = await query(from, from + 999);
+        if (err) return { rows: out, error: err.message };
+        out.push(...(data ?? []));
+        if (!data || data.length < 1000) break;
+      }
+      return { rows: out };
+    }
+
     (async () => {
-      const [chartsRes, weeksRes, artistsRes, songsRes] = await Promise.all([
+      const [chartsRes, weeksRes, artistsRes, songsRes, linksRes] = await Promise.all([
         supabase.from("charts").select("id, name, kind, active, year, owner_name").order("name"),
-        supabase.from("weeks").select("id, year, week, starts_on").order("year", { ascending: false }).order("week", { ascending: false }).range(0, 9999),
-        supabase.from("artists").select("id, name").order("name").range(0, 9999),
-        supabase.from("songs").select("id, title, normalized_title, primary_artist_id, collaborators, release_year").order("title").range(0, 9999),
+        fetchAll<Week>((f, t) =>
+          supabase.from("weeks").select("id, year, week, starts_on")
+            .order("year", { ascending: false }).order("week", { ascending: false }).range(f, t)),
+        fetchAll<Artist>((f, t) =>
+          supabase.from("artists").select("id, name").order("id").range(f, t)),
+        fetchAll<Song>((f, t) =>
+          supabase.from("songs")
+            .select("id, title, normalized_title, primary_artist_id, collaborators, release_year, release_date")
+            .order("id").range(f, t)),
+        fetchAll<SongArtistLink>((f, t) =>
+          supabase.from("song_artists").select("song_id, artist_id, role").order("song_id").range(f, t)),
       ]);
-      let loadedWeeks = (weeksRes.data ?? []) as Week[];
+      let loadedWeeks = weeksRes.rows;
       if (weeksRes.error) {
-        const retry = await supabase.from("weeks").select("id, year, week")
-          .order("year", { ascending: false }).order("week", { ascending: false }).range(0, 9999);
-        loadedWeeks = (retry.data ?? []) as Week[];
+        const retry = await fetchAll<Week>((f, t) =>
+          supabase.from("weeks").select("id, year, week")
+            .order("year", { ascending: false }).order("week", { ascending: false }).range(f, t));
+        loadedWeeks = retry.rows;
       }
       const loadedCharts = (chartsRes.data ?? []) as Chart[];
       setCharts(loadedCharts);
@@ -119,8 +223,9 @@ export default function SubmitClient({
         }
       }
       setWeeks(loadedWeeks);
-      setArtists((artistsRes.data ?? []) as Artist[]);
-      setSongs((songsRes.data ?? []) as Song[]);
+      setArtists(artistsRes.rows);
+      setSongs(songsRes.rows);
+      if (!linksRes.error) setSongLinks(linksRes.rows);
       const latest = loadedWeeks[0];
       if (initialYear) setYear(initialYear);
       else if (latest && !initialChartId) setYear(latest.year);
@@ -162,20 +267,70 @@ export default function SubmitClient({
     return () => { cancelled = true; };
   }, [supabase, year, week, weeks]);
 
+  // Pool of songs for a given release year filter & scope.
+  // If an explicit release year (not "all") or explicit artist is chosen and recent pool has none,
+  // automatically include matching songs from the full library so older songs remain selectable.
+  const getPoolForYear = useCallback((yearFilter: number | "all", forceAll = false): Song[] => {
+    const useRecent = scope === "recent" && !forceAll && (yearFilter === "all" || yearFilter === year);
+    let base = useRecent ? songs.filter((s) => candidateIds.has(s.id)) : songs;
+    if (yearFilter !== "all") {
+      base = base.filter((s) => releaseYearOfSong(s) === yearFilter);
+      if (base.length === 0 && useRecent) {
+        base = songs.filter((s) => releaseYearOfSong(s) === yearFilter);
+      }
+    }
+    return base;
+  }, [songs, candidateIds, scope, year]);
+
+  // Artists mapped to a release year, sorted English A-Z then Traditional Chinese strokes.
+  const getArtistsForYear = useCallback((yearFilter: number | "all"): { id: number; name: string; count: number }[] => {
+    const pool = getPoolForYear(yearFilter);
+    const counts = new Map<number, number>();
+    for (const s of pool) {
+      counts.set(s.primary_artist_id, (counts.get(s.primary_artist_id) ?? 0) + 1);
+      for (const fid of featuredArtistsBySong.get(s.id) ?? []) {
+        if (fid !== s.primary_artist_id) {
+          counts.set(fid, (counts.get(fid) ?? 0) + 1);
+        }
+      }
+    }
+    return [...counts.entries()]
+      .map(([id, count]) => ({ id, name: artistName(id), count }))
+      .filter((a) => a.name)
+      .sort((a, b) => compareEnThenStroke(a.name, b.name));
+  }, [getPoolForYear, featuredArtistsBySong, artistName]);
+
+  // Songs mapped to a release year + optional artist, sorted English A-Z then Traditional Chinese strokes.
+  const getSongsForRow = useCallback((yearFilter: number | "all", artistId: number | null): Song[] => {
+    let pool = getPoolForYear(yearFilter, artistId !== null);
+    if (artistId !== null) {
+      pool = pool.filter((s) => songHasArtist(s, artistId));
+    }
+    return [...pool].sort((a, b) => {
+      if (artistId === null && sortBy === "artist") {
+        return (
+          compareEnThenStroke(artistName(a.primary_artist_id), artistName(b.primary_artist_id)) ||
+          compareEnThenStroke(a.title, b.title)
+        );
+      }
+      return (
+        compareEnThenStroke(a.title, b.title) ||
+        compareEnThenStroke(artistName(a.primary_artist_id), artistName(b.primary_artist_id))
+      );
+    });
+  }, [getPoolForYear, songHasArtist, sortBy, artistName]);
+
+  // Quick-picker candidates (right column)
+  const pickerArtists = useMemo(() => getArtistsForYear(pickerYear), [getArtistsForYear, pickerYear]);
   const candidates = useMemo(() => {
-    const pool = scope === "recent" ? songs.filter((s) => candidateIds.has(s.id)) : songs;
+    const base = getSongsForRow(pickerYear, pickerArtistId);
     const q = normalizeName(search);
-    const filtered = q
-      ? pool.filter((s) =>
-          normalizeName(s.title).includes(q) ||
-          normalizeName(artistName(s.primary_artist_id)).includes(q) ||
-          normalizeName(s.collaborators ?? "").includes(q))
-      : pool;
-    return [...filtered].sort((a, b) =>
-      sortBy === "title"
-        ? a.title.localeCompare(b.title, "zh-Hant") || artistName(a.primary_artist_id).localeCompare(artistName(b.primary_artist_id), "zh-Hant")
-        : artistName(a.primary_artist_id).localeCompare(artistName(b.primary_artist_id), "zh-Hant") || a.title.localeCompare(b.title, "zh-Hant"));
-  }, [songs, candidateIds, scope, search, sortBy, artistName]);
+    if (!q) return base;
+    return base.filter((s) =>
+      normalizeName(s.title).includes(q) ||
+      normalizeName(artistName(s.primary_artist_id)).includes(q) ||
+      normalizeName(s.collaborators ?? "").includes(q));
+  }, [getSongsForRow, pickerYear, pickerArtistId, search, artistName]);
 
   const chosenRankBySongId = useMemo(() => {
     const map = new Map<number, number>();
@@ -185,6 +340,34 @@ export default function SubmitClient({
     return map;
   }, [rows]);
 
+  // Helper to convert DB entry into a mapped Row
+  const entryToRow = useCallback((entry: {
+    song_id: number;
+    songs: {
+      title: string;
+      primary_artist_id?: number;
+      collaborators: string | null;
+      release_year: number | null;
+      release_date?: string | null;
+      artists: { name: string } | { name: string }[] | null;
+    } | null;
+  }): Row => {
+    if (!entry.songs) return emptyRow();
+    const a = entry.songs.artists;
+    const relYear = entry.songs.release_year ?? (entry.songs.release_date ? Number(entry.songs.release_date.slice(0, 4)) : null);
+    const knownSong = songs.find((s) => s.id === entry.song_id);
+    return {
+      title: entry.songs.title,
+      artist: Array.isArray(a) ? (a[0]?.name ?? "") : (a?.name ?? ""),
+      collaborators: entry.songs.collaborators ?? "",
+      year: relYear ? String(relYear) : "",
+      songId: entry.song_id,
+      source: "candidate",
+      filterYear: relYear ?? null,
+      filterArtistId: entry.songs.primary_artist_id ?? knownSong?.primary_artist_id ?? null,
+    };
+  }, [songs]);
+
   // Prefill existing entries for chosen chart/week
   const loadExisting = useCallback(async () => {
     if (!supabase || chartId === null || year === null) return;
@@ -192,30 +375,33 @@ export default function SubmitClient({
     if (!weekRow) { setExisting(false); return; }
     const { data, error: err } = await supabase
       .from("chart_entries")
-      .select("position, song_id, songs(title, collaborators, release_year, artists:primary_artist_id(name))")
+      .select("position, song_id, songs(title, primary_artist_id, collaborators, release_year, release_date, artists:primary_artist_id(name))")
       .eq("week_id", weekRow.id).eq("chart_id", chartId).order("position");
     if (err || !data || data.length === 0) { setExisting(false); return; }
-    type Rec = { position: number; song_id: number; songs: { title: string; collaborators: string | null; release_year: number | null; artists: { name: string } | { name: string }[] | null } | null };
+    type Rec = {
+      position: number;
+      song_id: number;
+      songs: {
+        title: string;
+        primary_artist_id?: number;
+        collaborators: string | null;
+        release_year: number | null;
+        release_date?: string | null;
+        artists: { name: string } | { name: string }[] | null;
+      } | null;
+    };
     const next = emptyRows();
     let maxPos = 0;
     for (const e of data as unknown as Rec[]) {
       if (e.position >= 1 && e.position <= MAX_ROWS && e.songs) {
-        const a = e.songs.artists;
-        next[e.position - 1] = {
-          title: e.songs.title,
-          artist: Array.isArray(a) ? (a[0]?.name ?? "") : (a?.name ?? ""),
-          collaborators: e.songs.collaborators ?? "",
-          year: e.songs.release_year ? String(e.songs.release_year) : "",
-          songId: e.song_id,
-          source: "candidate",
-        };
+        next[e.position - 1] = entryToRow(e);
         maxPos = Math.max(maxPos, e.position);
       }
     }
     setRows(next);
     setExisting(true);
     if (maxPos > 10) setShowTop20(true);
-  }, [supabase, chartId, year, week, weeks]);
+  }, [supabase, chartId, year, week, weeks, entryToRow]);
 
   useEffect(() => { void loadExisting(); }, [loadExisting]);
 
@@ -231,17 +417,29 @@ export default function SubmitClient({
         .filter((w) => w.year * 100 + w.week < targetKey)
         .sort((a, b) => b.year - a.year || b.week - a.week)
         .slice(0, 6);
-      let loaded: { position: number; song_id: number; songs: { title: string; collaborators: string | null; release_year: number | null; artists: { name: string } | { name: string }[] | null } | null }[] = [];
+      type Rec = {
+        position: number;
+        song_id: number;
+        songs: {
+          title: string;
+          primary_artist_id?: number;
+          collaborators: string | null;
+          release_year: number | null;
+          release_date?: string | null;
+          artists: { name: string } | { name: string }[] | null;
+        } | null;
+      };
+      let loaded: Rec[] = [];
       let foundWeek: Week | null = null;
       for (const pw of prevCandidates) {
         const { data } = await supabase
           .from("chart_entries")
-          .select("position, song_id, songs(title, collaborators, release_year, artists:primary_artist_id(name))")
+          .select("position, song_id, songs(title, primary_artist_id, collaborators, release_year, release_date, artists:primary_artist_id(name))")
           .eq("week_id", pw.id)
           .eq("chart_id", chartId)
           .order("position");
         if (data && data.length > 0) {
-          loaded = data as unknown as typeof loaded;
+          loaded = data as unknown as Rec[];
           foundWeek = pw;
           break;
         }
@@ -254,15 +452,7 @@ export default function SubmitClient({
       let maxPos = 0;
       for (const e of loaded) {
         if (e.position >= 1 && e.position <= MAX_ROWS && e.songs) {
-          const a = e.songs.artists;
-          next[e.position - 1] = {
-            title: e.songs.title,
-            artist: Array.isArray(a) ? (a[0]?.name ?? "") : (a?.name ?? ""),
-            collaborators: e.songs.collaborators ?? "",
-            year: e.songs.release_year ? String(e.songs.release_year) : "",
-            songId: e.song_id,
-            source: "candidate",
-          };
+          next[e.position - 1] = entryToRow(e);
           maxPos = Math.max(maxPos, e.position);
         }
       }
@@ -302,21 +492,23 @@ export default function SubmitClient({
 
       if (match) {
         matchedCount += 1;
+        const ry = releaseYearOfSong(match);
         next[idx] = {
           title: match.title,
           artist: artistName(match.primary_artist_id),
           collaborators: match.collaborators ?? "",
-          year: match.release_year ? String(match.release_year) : "",
+          year: ry ? String(ry) : "",
           songId: match.id,
           source: "candidate",
+          filterYear: ry ?? null,
+          filterArtistId: match.primary_artist_id,
         };
       } else {
         next[idx] = {
+          ...emptyRow(),
           title: titlePart,
           artist: artistPart,
-          collaborators: "",
           year: year ? String(year) : "",
-          songId: null,
           source: "custom",
         };
       }
@@ -331,20 +523,89 @@ export default function SubmitClient({
     setError(null);
   }
 
+  function changeRowYear(index: number, raw: string) {
+    const nextYear: number | "all" = raw === "all" ? "all" : Number(raw);
+    setRows((prev) => prev.map((r, i) => {
+      if (i !== index) return r;
+      // Keep artist if they have songs in nextYear; otherwise reset artist & song
+      let nextArtistId = r.filterArtistId;
+      if (nextArtistId !== null) {
+        const artistSongs = getSongsForRow(nextYear, nextArtistId);
+        if (artistSongs.length === 0) nextArtistId = null;
+      }
+      let nextRow: Row = { ...r, filterYear: nextYear, filterArtistId: nextArtistId };
+      if (r.source === "candidate" && r.songId !== null) {
+        const currentSong = songs.find((s) => s.id === r.songId);
+        const matchesYear = nextYear === "all" || (currentSong && releaseYearOfSong(currentSong) === nextYear);
+        if (!matchesYear) {
+          nextRow = { ...emptyRow(), filterYear: nextYear, filterArtistId: nextArtistId };
+        }
+      }
+      return nextRow;
+    }));
+  }
+
+  function changeRowArtist(index: number, raw: string) {
+    const nextArtistId = raw ? Number(raw) : null;
+    setRows((prev) => prev.map((r, i) => {
+      if (i !== index) return r;
+      const effYear = r.filterYear ?? defaultReleaseYear;
+      if (nextArtistId === null) {
+        return { ...r, filterArtistId: null };
+      }
+      const matchingSongs = getSongsForRow(effYear, nextArtistId);
+      // If current song already belongs to this artist, keep it
+      if (r.songId !== null && matchingSongs.some((s) => s.id === r.songId)) {
+        return { ...r, filterArtistId: nextArtistId };
+      }
+      // Auto-pick when this artist only has 1 available song in the filtered year
+      const available = matchingSongs.filter((s) => {
+        const takenRank = chosenRankBySongId.get(s.id);
+        return takenRank === undefined || takenRank === index + 1;
+      });
+      if (available.length === 1) {
+        const only = available[0];
+        const ry = releaseYearOfSong(only);
+        return {
+          title: only.title,
+          artist: artistName(only.primary_artist_id),
+          collaborators: only.collaborators ?? "",
+          year: ry ? String(ry) : "",
+          songId: only.id,
+          source: "candidate",
+          filterYear: r.filterYear ?? ry ?? null,
+          filterArtistId: nextArtistId,
+        };
+      }
+      return {
+        ...emptyRow(),
+        filterYear: r.filterYear,
+        filterArtistId: nextArtistId,
+      };
+    }));
+  }
+
   function selectCandidate(index: number, value: string) {
     setRows((prev) => prev.map((r, i) => {
       if (i !== index) return r;
-      if (value === "") return emptyRow();
-      if (value === "custom") return { ...emptyRow(), source: "custom" as const };
+      if (value === "") {
+        return { ...emptyRow(), filterYear: r.filterYear, filterArtistId: r.filterArtistId };
+      }
+      if (value === "custom") {
+        return { ...emptyRow(), source: "custom" as const, filterYear: r.filterYear, filterArtistId: r.filterArtistId };
+      }
       const song = songs.find((s) => s.id === Number(value));
       if (!song) return r;
+      const ry = releaseYearOfSong(song);
       return {
         title: song.title,
         artist: artistName(song.primary_artist_id),
         collaborators: song.collaborators ?? "",
-        year: song.release_year ? String(song.release_year) : "",
+        year: ry ? String(ry) : "",
         songId: song.id,
         source: "candidate" as const,
+        filterYear: ry ?? r.filterYear,
+        filterArtistId: song.primary_artist_id,
       };
     }));
   }
@@ -581,14 +842,16 @@ export default function SubmitClient({
 
       {/* Step 2: 2-Column Rank Editor + Quick Candidate Picker */}
       <div className="submit-workspace">
-        {/* Left: Rank Editor */}
+        {/* Left: Rank Editor with Per-Row Release Year -> Artist -> Song Mapping */}
         <section className="panel">
           <div className="panel-head">
             <div>
               <h2 className="panel-title">2. 排定每週名次（已填 {totalFilled} 首）</h2>
-              <p className="panel-sub">撳右邊候選歌直接加入空位，或用 ↑ ↓ 箭咀快速調位</p>
+              <p className="panel-sub">
+                每位可按「推出年份 → 歌手 → 歌曲」連動篩選（英文字母 A–Z → 中文筆劃順序）
+              </p>
             </div>
-            <div style={{ display: "flex", gap: 6 }}>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowTop20((v) => !v)}>
                 {showTop20 ? "收起至 Top 10" : "展開 Top 20"}
               </button>
@@ -603,6 +866,39 @@ export default function SubmitClient({
             </div>
           </div>
 
+          {/* Global Mapping Defaults Toolbar (visible on mobile right above rank rows) */}
+          <div className="admin-row" style={{ marginTop: 0, marginBottom: 12 }}>
+            <label>
+              預設推出年份
+              <select
+                value={String(defaultReleaseYear)}
+                onChange={(e) => {
+                  const v = e.target.value === "all" ? ("all" as const) : Number(e.target.value);
+                  setDefaultReleaseYear(v);
+                }}
+              >
+                <option value="all">全部年份</option>
+                {songReleaseYears.map((y) => (
+                  <option key={y} value={y}>{y} 年</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              候選範圍
+              <select value={scope} onChange={(e) => setScope(e.target.value as "recent" | "all")}>
+                <option value="recent">近 {RECENT_WEEKS} 週候選</option>
+                <option value="all">全部曲庫（{songs.length} 首）</option>
+              </select>
+            </label>
+            <label>
+              下拉排序（英 A–Z → 中文筆劃）
+              <select value={sortBy} onChange={(e) => setSortBy(e.target.value as "title" | "artist")}>
+                <option value="artist">按歌手（英→筆劃）</option>
+                <option value="title">按歌名（英→筆劃）</option>
+              </select>
+            </label>
+          </div>
+
           <div className="progress-track" style={{ marginBottom: 14 }}>
             <div className="progress-fill" style={{ width: `${Math.round((top10Filled / 10) * 100)}%` }} />
           </div>
@@ -611,8 +907,11 @@ export default function SubmitClient({
             {rows.slice(0, visibleCount).map((row, i) => {
               const pts = i < 10 ? 12 - i : 0;
               const isFilled = Boolean(row.title.trim());
+              const effYear = row.filterYear ?? defaultReleaseYear;
+              const rowArtists = getArtistsForYear(effYear);
+              const rowSongs = getSongsForRow(effYear, row.filterArtistId);
               const selectedSong = row.songId !== null ? songs.find((s) => s.id === row.songId) : undefined;
-              const selectedInList = selectedSong ? candidates.some((s) => s.id === selectedSong.id) : false;
+              const selectedInList = selectedSong ? rowSongs.some((s) => s.id === selectedSong.id) : false;
 
               return (
                 <div
@@ -633,40 +932,81 @@ export default function SubmitClient({
                   </div>
 
                   <div className="submit-rank-main">
-                    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                    {/* Row A: Release Year + Artist cascading mapping */}
+                    <div className="submit-row-filters">
                       <select
-                        aria-label={`第 ${i + 1} 位候選歌曲`}
-                        value={row.source === "custom" ? "custom" : row.songId !== null ? String(row.songId) : ""}
-                        onChange={(e) => selectCandidate(i, e.target.value)}
-                        style={{ flex: 1, minWidth: 190 }}
+                        aria-label={`第 ${i + 1} 位推出年份`}
+                        value={String(effYear)}
+                        onChange={(e) => changeRowYear(i, e.target.value)}
                       >
-                        <option value="">— 揀候選歌曲（或喺右邊點選）—</option>
-                        <option value="custom">✎ 非派台／自薦歌曲（自行填寫）</option>
-                        {selectedSong && !selectedInList && (
-                          <option value={selectedSong.id}>
-                            {selectedSong.title} - {artistName(selectedSong.primary_artist_id)}（已揀）
-                          </option>
-                        )}
-                        {candidates.map((s) => {
-                          const takenRank = chosenRankBySongId.get(s.id);
-                          const taken = takenRank !== undefined && row.songId !== s.id;
-                          return (
-                            <option key={s.id} value={s.id} disabled={taken}>
-                              {sortBy === "artist"
-                                ? `${artistName(s.primary_artist_id)} - ${s.title}`
-                                : `${s.title} - ${artistName(s.primary_artist_id)}`}
-                              {s.collaborators ? ` (feat. ${s.collaborators})` : ""}
-                              {taken ? `（已排 #${takenRank}）` : ""}
-                            </option>
-                          );
-                        })}
+                        <option value="all">全部年份</option>
+                        {songReleaseYears.map((y) => (
+                          <option key={y} value={y}>{y} 年</option>
+                        ))}
                       </select>
-                      {row.source !== "custom" && row.title && (
-                        <span className="muted" style={{ fontSize: "0.82rem" }}>
-                          {row.artist}{row.collaborators ? ` feat. ${row.collaborators}` : ""}{row.year ? ` · ${row.year}` : ""}
-                        </span>
-                      )}
+
+                      <select
+                        aria-label={`第 ${i + 1} 位歌手篩選`}
+                        value={row.filterArtistId !== null ? String(row.filterArtistId) : ""}
+                        onChange={(e) => changeRowArtist(i, e.target.value)}
+                      >
+                        <option value="">
+                          全部歌手（{rowArtists.length} 位）
+                        </option>
+                        {rowArtists.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.name}（{a.count}）
+                          </option>
+                        ))}
+                      </select>
                     </div>
+
+                    {/* Row B: Song selector mapped by Year + Artist */}
+                    <select
+                      aria-label={`第 ${i + 1} 位候選歌曲`}
+                      value={row.source === "custom" ? "custom" : row.songId !== null ? String(row.songId) : ""}
+                      onChange={(e) => selectCandidate(i, e.target.value)}
+                    >
+                      <option value="">
+                        {row.filterArtistId !== null
+                          ? `— 揀歌曲（${rowSongs.length} 首）—`
+                          : `— 揀候選歌曲（${rowSongs.length} 首）—`}
+                      </option>
+                      <option value="custom">✎ 非派台／自薦歌曲（自行填寫）</option>
+                      {selectedSong && !selectedInList && (
+                        <option value={selectedSong.id}>
+                          {selectedSong.title} - {artistName(selectedSong.primary_artist_id)}（已揀）
+                        </option>
+                      )}
+                      {rowSongs.map((s) => {
+                        const takenRank = chosenRankBySongId.get(s.id);
+                        const taken = takenRank !== undefined && row.songId !== s.id;
+                        const ry = releaseYearOfSong(s);
+                        const songArtist = artistName(s.primary_artist_id);
+                        const label =
+                          row.filterArtistId !== null
+                            ? `${s.title}${s.primary_artist_id !== row.filterArtistId ? `（主唱：${songArtist}）` : ""}`
+                            : sortBy === "artist"
+                              ? `${songArtist} - ${s.title}`
+                              : `${s.title} - ${songArtist}`;
+                        return (
+                          <option key={s.id} value={s.id} disabled={taken}>
+                            {label}
+                            {s.collaborators ? ` feat. ${s.collaborators}` : ""}
+                            {ry ? ` [${ry}]` : ""}
+                            {taken ? `（已排 #${takenRank}）` : ""}
+                          </option>
+                        );
+                      })}
+                    </select>
+
+                    {row.source === "candidate" && row.title && (
+                      <span className="muted" style={{ fontSize: "0.8rem" }}>
+                        {row.artist}
+                        {row.collaborators ? ` feat. ${row.collaborators}` : ""}
+                        {row.year ? ` · ${row.year} 年推出` : ""}
+                      </span>
+                    )}
 
                     {row.source === "custom" && (
                       <div className="submit-custom-grid">
@@ -722,7 +1062,7 @@ export default function SubmitClient({
                       type="button"
                       className="btn btn-ghost btn-icon"
                       title="清除此名次"
-                      disabled={!isFilled && row.source !== "custom"}
+                      disabled={!isFilled && row.source !== "custom" && row.filterArtistId === null}
                       onClick={() => clearRow(i)}
                     >
                       ✕
@@ -734,7 +1074,7 @@ export default function SubmitClient({
           </div>
 
           <datalist id="submit-artist-names">
-            {artists.map((a) => <option key={a.id} value={a.name} />)}
+            {sortedArtists.map((a) => <option key={a.id} value={a.name} />)}
           </datalist>
 
           {!showTop20 && rows.slice(10).some((r) => r.title) && (
@@ -753,12 +1093,15 @@ export default function SubmitClient({
           </div>
         </section>
 
-        {/* Right: Quick Candidate Song Picker */}
+        {/* Right: Quick Candidate Song Picker with Year & Artist Mapping */}
         <aside className="panel candidate-panel">
           <div className="panel-head" style={{ marginBottom: 10 }}>
             <div>
               <h2 className="panel-title">快速點選候選歌曲</h2>
-              <p className="panel-sub">共 {candidates.length} 首{scope === "recent" && candidateWeeks ? ` · ${candidateWeeks}` : ""}</p>
+              <p className="panel-sub">
+                共 {candidates.length} 首（英 A–Z → 中文筆劃）
+                {scope === "recent" && candidateWeeks ? ` · ${candidateWeeks}` : ""}
+              </p>
             </div>
           </div>
 
@@ -766,8 +1109,35 @@ export default function SubmitClient({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="🔍 搜尋歌名、主唱或合唱…"
-            style={{ width: "100%", marginBottom: 10 }}
+            style={{ width: "100%", marginBottom: 8 }}
           />
+
+          <div className="submit-row-filters" style={{ marginBottom: 10 }}>
+            <select
+              aria-label="快速選歌推出年份"
+              value={String(pickerYear)}
+              onChange={(e) => {
+                const v = e.target.value === "all" ? ("all" as const) : Number(e.target.value);
+                setPickerYear(v);
+                setPickerArtistId(null);
+              }}
+            >
+              <option value="all">全部年份</option>
+              {songReleaseYears.map((y) => (
+                <option key={y} value={y}>{y} 年</option>
+              ))}
+            </select>
+            <select
+              aria-label="快速選歌歌手篩選"
+              value={pickerArtistId !== null ? String(pickerArtistId) : ""}
+              onChange={(e) => setPickerArtistId(e.target.value ? Number(e.target.value) : null)}
+            >
+              <option value="">全部歌手（{pickerArtists.length}）</option>
+              {pickerArtists.map((a) => (
+                <option key={a.id} value={a.id}>{a.name}（{a.count}）</option>
+              ))}
+            </select>
+          </div>
 
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "space-between", alignItems: "center" }}>
             <div className="option-pills">
@@ -789,17 +1159,17 @@ export default function SubmitClient({
             <div className="option-pills">
               <button
                 type="button"
-                className={`option-pill${sortBy === "title" ? " active" : ""}`}
-                onClick={() => setSortBy("title")}
-              >
-                歌名
-              </button>
-              <button
-                type="button"
                 className={`option-pill${sortBy === "artist" ? " active" : ""}`}
                 onClick={() => setSortBy("artist")}
               >
                 歌手
+              </button>
+              <button
+                type="button"
+                className={`option-pill${sortBy === "title" ? " active" : ""}`}
+                onClick={() => setSortBy("title")}
+              >
+                歌名
               </button>
             </div>
           </div>
@@ -807,6 +1177,7 @@ export default function SubmitClient({
           <div className="candidate-list">
             {candidates.slice(0, 120).map((s) => {
               const rank = chosenRankBySongId.get(s.id);
+              const ry = releaseYearOfSong(s);
               return (
                 <button
                   key={s.id}
@@ -820,7 +1191,7 @@ export default function SubmitClient({
                     <div className="candidate-item-artist">
                       {artistName(s.primary_artist_id)}
                       {s.collaborators ? ` feat. ${s.collaborators}` : ""}
-                      {s.release_year ? ` · ${s.release_year}` : ""}
+                      {ry ? ` · ${ry}` : ""}
                     </div>
                   </div>
                   {rank !== undefined ? (
@@ -833,7 +1204,7 @@ export default function SubmitClient({
             })}
             {candidates.length > 120 && (
               <p className="muted" style={{ textAlign: "center", fontSize: "0.8rem", margin: "8px 0" }}>
-                只顯示頭 120 首，請輸入關鍵字收窄搜尋。
+                只顯示頭 120 首，請用年份／歌手或關鍵字收窄搜尋。
               </p>
             )}
             {candidates.length === 0 && (
