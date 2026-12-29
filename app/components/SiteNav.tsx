@@ -3,48 +3,65 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { useIsAdmin } from "./AdminGate";
 
-const PRIMARY_LINKS = [
+const PUBLIC_PRIMARY_LINKS = [
   { href: "/", label: "總覽 Dashboard" },
   { href: "/rankings", label: "每週名次" },
   { href: "/stats", label: "走勢統計" },
   { href: "/social", label: "Social 出圖" },
-  { href: "/admin", label: "管理員" },
 ];
 
 const DATABASE_LINKS = [
-  { href: "/songs", label: "歌曲庫" },
-  { href: "/artists", label: "歌手庫" },
+  { href: "/songs", label: "歌曲查詢" },
+  { href: "/artists", label: "歌手查詢" },
   { href: "/charts", label: "會員榜單" },
   { href: "/rotating", label: "輪流榜時間表" },
   { href: "/stats#stats-credits", label: "幕後詞曲編監" },
 ];
 
-const EXTRA_LINKS = [
+const PUBLIC_EXTRA_LINKS = [
   { href: "/rules", label: "計分規則" },
+];
+
+const ADMIN_LINKS = [
+  { href: "/admin", label: "管理員工作台" },
+  { href: "/admin#admin-allocation", label: "榜分配／交榜審核" },
+  { href: "/admin#admin-songs", label: "歌曲管理" },
+  { href: "/admin#admin-artists", label: "歌手管理" },
+  { href: "/admin#admin-active-dates", label: "榜單有效時間" },
   { href: "/settings", label: "系統設定" },
 ];
 
 export default function SiteNav() {
   const pathname = usePathname();
+  const { isAdmin } = useIsAdmin();
   const [dbOpen, setDbOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
+  const dbRef = useRef<HTMLDivElement>(null);
+  const adminRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setDbOpen(false);
+    setAdminOpen(false);
     setMobileOpen(false);
   }, [pathname]);
 
   useEffect(() => {
     function onClickOutside(e: MouseEvent) {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (dbRef.current && !dbRef.current.contains(target)) {
         setDbOpen(false);
+      }
+      if (adminRef.current && !adminRef.current.contains(target)) {
+        setAdminOpen(false);
       }
     }
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
         setDbOpen(false);
+        setAdminOpen(false);
         setMobileOpen(false);
       }
     }
@@ -62,7 +79,10 @@ export default function SiteNav() {
     return pathname === clean || pathname.startsWith(`${clean}/`);
   };
 
-  const dbActive = DATABASE_LINKS.some((l) => isActive(l.href)) || EXTRA_LINKS.some((l) => isActive(l.href));
+  const dbActive =
+    DATABASE_LINKS.some((l) => isActive(l.href)) ||
+    PUBLIC_EXTRA_LINKS.some((l) => isActive(l.href));
+  const adminActive = pathname.startsWith("/admin") || pathname.startsWith("/settings");
 
   return (
     <div className="site-header-wrap">
@@ -74,7 +94,7 @@ export default function SiteNav() {
         </Link>
 
         <nav className="site-nav-desktop" aria-label="主要導覽">
-          {PRIMARY_LINKS.map((item) => (
+          {PUBLIC_PRIMARY_LINKS.map((item) => (
             <Link
               key={item.href}
               href={item.href}
@@ -84,12 +104,12 @@ export default function SiteNav() {
             </Link>
           ))}
 
-          <div className="nav-dropdown" ref={dropdownRef}>
+          <div className="nav-dropdown" ref={dbRef}>
             <button
               type="button"
               className={`nav-link${dbActive ? " active" : ""}`}
               aria-expanded={dbOpen}
-              onClick={() => setDbOpen((v) => !v)}
+              onClick={() => { setDbOpen((v) => !v); setAdminOpen(false); }}
             >
               資料庫 <span aria-hidden="true">▾</span>
             </button>
@@ -106,7 +126,7 @@ export default function SiteNav() {
                   </Link>
                 ))}
                 <div className="nav-dropdown-divider" />
-                {EXTRA_LINKS.map((item) => (
+                {PUBLIC_EXTRA_LINKS.map((item) => (
                   <Link
                     key={item.href}
                     href={item.href}
@@ -119,6 +139,32 @@ export default function SiteNav() {
               </div>
             )}
           </div>
+
+          {isAdmin && (
+            <div className="nav-dropdown" ref={adminRef}>
+              <button
+                type="button"
+                className={`nav-link${adminActive ? " active" : ""}`}
+                aria-expanded={adminOpen}
+                onClick={() => { setAdminOpen((v) => !v); setDbOpen(false); }}
+              >
+                管理員 <span aria-hidden="true">▾</span>
+              </button>
+              {adminOpen && (
+                <div className="nav-dropdown-panel" role="menu">
+                  {ADMIN_LINKS.map((item) => (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setAdminOpen(false)}
+                    >
+                      {item.label}
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           <Link href="/submit" className="nav-cta" style={{ marginLeft: 6 }}>
             ＋ 榜主交榜
@@ -142,13 +188,20 @@ export default function SiteNav() {
           <Link href="/rankings" className={isActive("/rankings") ? "active" : undefined}>每週名次</Link>
           <Link href="/stats" className={isActive("/stats") ? "active" : undefined}>走勢統計</Link>
           <Link href="/social" className={isActive("/social") ? "active" : undefined}>Social 出圖</Link>
-          <Link href="/admin" className={isActive("/admin") ? "active" : undefined}>管理員工作台</Link>
-          <Link href="/songs" className={isActive("/songs") ? "active" : undefined}>歌曲庫</Link>
-          <Link href="/artists" className={isActive("/artists") ? "active" : undefined}>歌手庫</Link>
+          <Link href="/songs" className={isActive("/songs") ? "active" : undefined}>歌曲查詢</Link>
+          <Link href="/artists" className={isActive("/artists") ? "active" : undefined}>歌手查詢</Link>
           <Link href="/charts" className={isActive("/charts") ? "active" : undefined}>會員榜單</Link>
           <Link href="/rotating" className={isActive("/rotating") ? "active" : undefined}>輪流榜時間表</Link>
           <Link href="/rules" className={isActive("/rules") ? "active" : undefined}>計分規則</Link>
-          <Link href="/settings" className={isActive("/settings") ? "active" : undefined}>系統設定</Link>
+          {isAdmin && (
+            <>
+              <Link href="/admin" className={isActive("/admin") ? "active" : undefined}>管理員工作台</Link>
+              <Link href="/admin#admin-allocation">榜分配／審核</Link>
+              <Link href="/admin#admin-songs">歌曲管理</Link>
+              <Link href="/admin#admin-artists">歌手管理</Link>
+              <Link href="/settings" className={isActive("/settings") ? "active" : undefined}>系統設定</Link>
+            </>
+          )}
         </div>
       </div>
     </div>

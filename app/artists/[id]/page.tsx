@@ -42,7 +42,7 @@ export default async function ArtistDetailPage({
       </p>
       {songs.length === 0 ? (
         <div className="notice">
-          <p>呢位歌手暫時未有對應歌曲。可以喺「設定」嘅歌手歌曲對應度加入。</p>
+          <p>呢位歌手暫時未有對應歌曲。</p>
         </div>
       ) : (
         <table className="chart">

@@ -4,7 +4,6 @@
 // 派台歌資料 thread) or pasted text. Fetch goes through /api/forum-fetch;
 // Cloudflare usually blocks server fetch, so paste is the reliable path.
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
@@ -197,27 +196,19 @@ export default function CrawlSongs({ songs }: { songs: SongSummary[] }) {
     }
   }
 
-  if (!supabase) return null;
+  if (!supabase || !authReady || !isAdmin) return null;
 
   return (
     <section className="admin-card">
       <div className="admin-row">
-        <h2 style={{ margin: 0 }}>爬歌曲（派台歌）</h2>
-        {authReady && isAdmin && (
-          <button type="button" onClick={() => setOpen((v) => !v)}>
-            {open ? "收起" : "爬歌曲"}
-          </button>
-        )}
+        <h2 style={{ margin: 0 }}>爬歌曲（派台歌・管理員）</h2>
+        <button type="button" onClick={() => setOpen((v) => !v)}>
+          {open ? "收起" : "爬歌曲"}
+        </button>
       </div>
-      {!authReady && <p className="muted">載入中…</p>}
-      {authReady && !isAdmin && (
-        <p className="muted">
-          爬歌曲導入要管理員登入。<Link href="/admin">去管理員頁登入 →</Link>
-        </p>
-      )}
       {message && <p className="admin-success">{message}</p>}
       {error && <p className="admin-error">{error}</p>}
-      {isAdmin && open && (
+      {open && (
         <div className="admin-form">
           <label>
             論壇網址（可自定義，會記住）

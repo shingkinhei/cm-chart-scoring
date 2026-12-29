@@ -2,17 +2,23 @@ import Link from "next/link";
 import { formatPoints, getDashboardData } from "@/lib/supabase";
 import MovementBadge from "@/app/components/MovementBadge";
 import { PointsTrendChart } from "@/app/components/Charts";
+import { AdminOnly } from "@/app/components/AdminGate";
 
 export const dynamic = "force-dynamic";
 
-const QUICK_LINKS = [
+const PUBLIC_QUICK_LINKS = [
   { href: "/rankings", label: "每週完整名次", desc: "查閱歷週聯榜 Top 10 同完整得分" },
   { href: "/stats", label: "本年及季度走勢統計", desc: "歌曲、歌手、幕後詞曲編監及榜主分析" },
   { href: "/submit", label: "榜主入榜交榜", desc: "快速載入上週名次、點選候選歌提交" },
   { href: "/social", label: "Social Media 出圖工作室", desc: "一鍵生成 IG / Story / 論壇榜單圖卡及文案" },
-  { href: "/rotating", label: "輪流榜分配時間表", desc: "查閱本週及未來輪流榜交榜情況" },
-  { href: "/admin", label: "管理員資料整理", desc: "審核榜主提交、補齊歌曲年份幕後及分類" },
+  { href: "/rotating", label: "輪流榜時間表", desc: "查閱本週及未來輪流榜交榜情況" },
 ];
+
+const ADMIN_QUICK_LINK = {
+  href: "/admin",
+  label: "管理員資料整理",
+  desc: "審核榜主提交、榜分配、歌曲與歌手管理及系統設定",
+};
 
 export default async function HomePage() {
   const result = await getDashboardData();
@@ -44,8 +50,7 @@ export default async function HomePage() {
         {result.status === "empty" && (
           <div className="notice">
             <p>
-              暫時未有已計分嘅週數資料。請先到 <Link href="/admin">管理員工作台</Link> 建立週數並導入會員榜，或由{" "}
-              <Link href="/submit">榜主交榜頁</Link> 提交名次。
+              暫時未有已計分嘅週數資料。榜主可由 <Link href="/submit">榜主交榜頁</Link> 提交名次。
             </p>
           </div>
         )}
@@ -58,12 +63,18 @@ export default async function HomePage() {
         <section>
           <h2>快速功能入口</h2>
           <div className="quick-links-grid">
-            {QUICK_LINKS.map((item) => (
+            {PUBLIC_QUICK_LINKS.map((item) => (
               <Link key={item.href} href={item.href} className="quick-link-card">
                 <strong>{item.label}</strong>
                 <span>{item.desc}</span>
               </Link>
             ))}
+            <AdminOnly>
+              <Link href={ADMIN_QUICK_LINK.href} className="quick-link-card">
+                <strong>{ADMIN_QUICK_LINK.label}</strong>
+                <span>{ADMIN_QUICK_LINK.desc}</span>
+              </Link>
+            </AdminOnly>
           </div>
         </section>
       </main>
@@ -87,9 +98,11 @@ export default async function HomePage() {
               <span className="badge">對比 {d.prevWeek.year} 年第 {d.prevWeek.week} 週</span>
             )}
             {d.pendingSubmissionsCount > 0 && (
-              <Link href="/admin#admin-submissions" className="badge badge-rose">
-                ● {d.pendingSubmissionsCount} 份榜主提交待審
-              </Link>
+              <AdminOnly>
+                <Link href="/admin#admin-submissions" className="badge badge-rose">
+                  ● {d.pendingSubmissionsCount} 份榜主提交待審
+                </Link>
+              </AdminOnly>
             )}
           </div>
           <h1 className="page-head-title">聯榜走勢儀表板</h1>
@@ -295,7 +308,9 @@ export default async function HomePage() {
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.84rem" }}>
               <Link href="/rotating">輪流榜時間表 →</Link>
-              <Link href="/admin#admin-submissions">管理員審核 →</Link>
+              <AdminOnly>
+                <Link href="/admin#admin-submissions">管理員審核 →</Link>
+              </AdminOnly>
             </div>
           </section>
 
@@ -381,12 +396,18 @@ export default async function HomePage() {
       <section style={{ marginTop: 28 }}>
         <h2>快速功能入口</h2>
         <div className="quick-links-grid">
-          {QUICK_LINKS.map((item) => (
+          {PUBLIC_QUICK_LINKS.map((item) => (
             <Link key={item.href} href={item.href} className="quick-link-card">
               <strong>{item.label}</strong>
               <span>{item.desc}</span>
             </Link>
           ))}
+          <AdminOnly>
+            <Link href={ADMIN_QUICK_LINK.href} className="quick-link-card">
+              <strong>{ADMIN_QUICK_LINK.label}</strong>
+              <span>{ADMIN_QUICK_LINK.desc}</span>
+            </Link>
+          </AdminOnly>
         </div>
       </section>
     </main>

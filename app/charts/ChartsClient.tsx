@@ -119,44 +119,40 @@ export default function ChartsClient({ charts, years: initialYears }: { charts: 
         ))}
       </div>
 
-      <section className="admin-card">
-        <div className="admin-row">
-          <h2 style={{ margin: 0 }}>加入榜單</h2>
-          {authReady && isAdmin && (
+      {authReady && isAdmin && (
+        <section className="admin-card">
+          <div className="admin-row">
+            <h2 style={{ margin: 0 }}>加入榜單（管理員）</h2>
             <button type="button" onClick={() => setOpen((v) => !v)}>{open ? "收起" : "＋ 加入榜單"}</button>
+          </div>
+          {message && <p className="admin-success">{message}</p>}
+          {error && <p className="admin-error">{error}</p>}
+          {open && (
+            <form onSubmit={handleSubmit} className="admin-form" style={{ maxWidth: 520 }}>
+              <label>榜單名稱<input value={name} onChange={(e) => setName(e.target.value)} required placeholder="例如 SSN Chart" /></label>
+              <label>榜主（可選）<input value={owner} onChange={(e) => setOwner(e.target.value)} /></label>
+              <label>類別
+                <select value={kind} onChange={(e) => setKind(e.target.value)}>
+                  <option value="regular">常規榜</option>
+                  <option value="rotating">輪流榜</option>
+                </select>
+              </label>
+              <label>年度
+                <select value={year} onChange={(e) => pickYear(Number(e.target.value))}>
+                  {years.map((r) => <option key={r.year} value={r.year}>{r.label ?? r.year} 年</option>)}
+                </select>
+              </label>
+              <div className="admin-row">
+                <label>新增年度<input inputMode="numeric" value={newYear} onChange={(e) => setNewYear(e.target.value)} placeholder="2027" style={{ width: 110 }} /></label>
+                <button type="button" onClick={addYear} disabled={busy}>＋ 年度</button>
+              </div>
+              <label>生效開始<input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} /></label>
+              <label>生效結束<input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} /></label>
+              <button type="submit" disabled={busy}>{busy ? "加入中…" : "加入榜單"}</button>
+            </form>
           )}
-        </div>
-        {!authReady && <p className="muted">載入中…</p>}
-        {authReady && !isAdmin && (
-          <p className="muted">加入榜單要管理員登入。<Link href="/admin">去管理員頁登入後加入 →</Link></p>
-        )}
-        {message && <p className="admin-success">{message}</p>}
-        {error && <p className="admin-error">{error}</p>}
-        {isAdmin && open && (
-          <form onSubmit={handleSubmit} className="admin-form" style={{ maxWidth: 520 }}>
-            <label>榜單名稱<input value={name} onChange={(e) => setName(e.target.value)} required placeholder="例如 SSN Chart" /></label>
-            <label>榜主（可選）<input value={owner} onChange={(e) => setOwner(e.target.value)} /></label>
-            <label>類別
-              <select value={kind} onChange={(e) => setKind(e.target.value)}>
-                <option value="regular">常規榜</option>
-                <option value="rotating">輪流榜</option>
-              </select>
-            </label>
-            <label>年度
-              <select value={year} onChange={(e) => pickYear(Number(e.target.value))}>
-                {years.map((r) => <option key={r.year} value={r.year}>{r.label ?? r.year} 年</option>)}
-              </select>
-            </label>
-            <div className="admin-row">
-              <label>新增年度<input inputMode="numeric" value={newYear} onChange={(e) => setNewYear(e.target.value)} placeholder="2027" style={{ width: 110 }} /></label>
-              <button type="button" onClick={addYear} disabled={busy}>＋ 年度</button>
-            </div>
-            <label>生效開始<input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} /></label>
-            <label>生效結束<input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} /></label>
-            <button type="submit" disabled={busy}>{busy ? "加入中…" : "加入榜單"}</button>
-          </form>
-        )}
-      </section>
+        </section>
+      )}
 
       {shown.length === 0 && <div className="notice"><p>呢個年度未有會員榜。</p></div>}
       {shownYears.map((y) => (

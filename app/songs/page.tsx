@@ -21,7 +21,7 @@ export default async function SongsPage() {
         <>
           <AddSongForm artists={[]} />
           <CrawlSongs songs={[]} />
-          <div className="notice"><p>暫時未有任何歌曲資料。可以用上面「加入歌曲」，或者喺管理員介面入榜後自動出現。</p></div>
+          <div className="notice"><p>暫時未有任何歌曲資料。</p></div>
         </>
       )}
       {result.status === "ok" && (

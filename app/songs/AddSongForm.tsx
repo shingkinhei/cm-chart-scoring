@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
@@ -138,27 +137,19 @@ export default function AddSongForm({ artists }: { artists: string[] }) {
     }
   }
 
-  if (!supabase) return null;
+  if (!supabase || !authReady || !isAdmin) return null;
 
   return (
     <section className="admin-card">
       <div className="admin-row">
-        <h2 style={{ margin: 0 }}>加入歌曲</h2>
-        {authReady && isAdmin && (
-          <button type="button" onClick={() => setOpen((v) => !v)}>
-            {open ? "收起" : "＋ 加入歌曲"}
-          </button>
-        )}
+        <h2 style={{ margin: 0 }}>加入歌曲（管理員）</h2>
+        <button type="button" onClick={() => setOpen((v) => !v)}>
+          {open ? "收起" : "＋ 加入歌曲"}
+        </button>
       </div>
-      {!authReady && <p className="muted">載入中…</p>}
-      {authReady && !isAdmin && (
-        <p className="muted">
-          加入歌曲要管理員登入。<Link href="/admin">去管理員頁登入後加入 →</Link>
-        </p>
-      )}
       {message && <p className="admin-success">{message}</p>}
       {error && <p className="admin-error">{error}</p>}
-      {isAdmin && open && (
+      {open && (
         <form onSubmit={handleSubmit} className="admin-form" style={{ maxWidth: 520 }}>
           <label>
             歌名
