@@ -217,3 +217,25 @@ table.timetable td { vertical-align: top; }
   .timetable-week { white-space: normal; }
   .timetable-chip { white-space: normal; }
 }
+
+/* Grouped nav + homepage */
+.site-title { color: var(--text); }
+.site-title:hover { text-decoration: none; color: var(--accent); }
+header.site nav.site-nav { display: flex; gap: 8px; flex-wrap: wrap; }
+.nav-group { position: relative; }
+.nav-group summary { cursor: pointer; list-style: none; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font-size: 0.95rem; }
+.nav-group summary::-webkit-details-marker { display: none; }
+.nav-group summary:hover, .nav-group[open] summary { border-color: var(--accent); color: var(--accent); }
+.nav-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 50; min-width: 190px; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 6px; box-shadow: 0 12px 32px rgba(0,0,0,0.45); }
+.nav-menu a { padding: 8px 12px; border-radius: 6px; color: var(--text); white-space: nowrap; }
+.nav-menu a:hover { background: var(--surface-2); color: var(--accent); text-decoration: none; }
+@media (max-width: 640px) { .nav-menu { right: auto; left: 0; } }
+.home-group h3 { margin: 24px 0 10px; }
+.home-links { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.home-link { display: flex; flex-direction: column; gap: 2px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; color: var(--text); }
+.home-link:hover { border-color: var(--accent); text-decoration: none; }
+.home-link strong { color: var(--accent); }
+.admin-group-nav { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; }
+.admin-group-nav a { padding: 6px 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); }
+.admin-group-nav a:hover { border-color: var(--accent); color: var(--accent); text-decoration: none; }
+section[id], span.anchor { scroll-margin-top: 16px; }

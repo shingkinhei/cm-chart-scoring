@@ -271,8 +271,8 @@ export default function SongArtistEditor({
 
   return (
     <>
-      <section className="admin-card">
-        <h2>修改歌曲資料</h2>
+      <section className="admin-card" id="admin-songs">
+        <h2>歌曲（修改歌曲資料）</h2>
         <p className="muted">
           搜尋歌名／主唱／合唱／幕後姓名揀歌，改歌名、主唱、合唱歌手（用「/」分隔多位，
           冇就留空；新歌手名會自動建立）、推出年份同幕後資料
@@ -356,8 +356,8 @@ export default function SongArtistEditor({
         </datalist>
       </section>
 
-      <section className="admin-card">
-        <h2>修改歌手資料</h2>
+      <section className="admin-card" id="admin-artists">
+        <h2>歌手（修改歌手資料）</h2>
         <p className="muted">
           搜尋揀歌手，改名同分類（男／女／組合／合作／未分類）。
           改名會同步歌曲合唱文字入面嘅舊名。公開頁：<Link href="/artists">歌手列表 →</Link>

@@ -38,6 +38,7 @@ export default function StatsSection({
   // so hydration matches; a remembered choice applies right after).
   useEffect(() => {
     try {
+      if (window.location.hash === "#stats-" + id) { setOpen(true); return; }
       const saved = window.localStorage.getItem(STORAGE_PREFIX + id);
       if (saved === "open") setOpen(true);
       else if (saved === "closed") setOpen(false);
@@ -59,7 +60,7 @@ export default function StatsSection({
   }, [id]);
 
   return (
-    <details
+    <details id={`stats-${id}`}
       className="stats-section"
       open={open}
       onToggle={(e) => {

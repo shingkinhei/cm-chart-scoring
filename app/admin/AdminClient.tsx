@@ -439,6 +439,20 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
     else await loadWeekCharts();
   }
 
+  async function toggleAllocation(chart: Chart, allocated: boolean) {
+    if (!supabase || weekId === null) return;
+    setBusy(true); setError(null);
+    const { error: err } = allocated
+      ? await supabase.from("week_charts").upsert(
+          { week_id: weekId, chart_id: chart.id, submitted: false },
+          { onConflict: "week_id,chart_id", ignoreDuplicates: true })
+      : await supabase.from("week_charts").delete()
+          .eq("week_id", weekId).eq("chart_id", chart.id);
+    setBusy(false);
+    if (err) setError(`更新榜分配失敗：${err.message}`);
+    else { await loadWeekCharts(); setMessage(allocated ? `已分配「${chart.name}」到呢週。` : `已取消分配「${chart.name}」。`); }
+  }
+
   // Canonical 推出年份 mapping: release_year, falling back to the
   // release_date year, then the earliest charted year.
   const releaseYearOf = useCallback((song: Song): number | null => {
@@ -685,6 +699,7 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
   }
 
   const submittedIds = new Set(weekCharts.filter((w) => w.submitted).map((w) => w.chart_id));
+  const allocatedIds = new Set(weekCharts.map((w) => w.chart_id));
   const selectedWeek = weeks.find((w) => w.id === weekId);
   const weekYearOptions = [...new Set([
     ...years.map((y) => y.year),
@@ -747,7 +762,11 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
     </>
   );
   const missingCharts = charts.filter(
-    (c) => c.active && !submittedIds.has(c.id) &&
+    (c) => c.active && allocatedIds.has(c.id) && !submittedIds.has(c.id) &&
+      (!selectedWeek || c.year === selectedWeek.year),
+  );
+  const unallocatedCharts = charts.filter(
+    (c) => c.active && !allocatedIds.has(c.id) &&
       (!selectedWeek || c.year === selectedWeek.year),
   );
 
@@ -770,6 +789,14 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
         <span className="muted">已登入：{session.user.email}</span>
         <button type="button" onClick={handleLogout}>登出</button>
       </div>
+      <nav className="admin-group-nav" aria-label="管理員功能分組">
+        <a href="/admin#admin-songs">歌曲</a>
+        <a href="/admin#admin-artists">歌手</a>
+        <a href="/admin#admin-allocation">榜分配</a>
+        <a href="/admin#admin-active-dates">榜有效時間</a>
+        <a href="/admin#admin-submissions">交榜情況</a>
+        <a href="/admin#admin-entry">入榜編輯</a>
+      </nav>
       {linkError && (
         <p className="admin-error">
           邀請／重設連結有錯誤（{linkError}），如需重設密碼請重新寄邀請電郵。
@@ -788,8 +815,8 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
         </p>
       )}
 
-      {section === "admin" && (<section className="admin-card">
-        <h2>週數</h2>
+      {section === "admin" && (<section className="admin-card" id="admin-allocation">
+        <h2>榜分配（揀週數）</h2>
         <div className="admin-row">
           {weekSelector}
           <label>
@@ -809,7 +836,7 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
         </div>
       </section>)}
 
-      {section === "settings" && (<section className="admin-card">
+      {(<section className="admin-card">
         <h2>年份</h2>
         <p className="muted">
           已有年份：{years.length ? years.map((y) => y.label && y.label !== String(y.year) ? `${y.year}（${y.label}）` : String(y.year)).join("、") : "未有"}
@@ -835,9 +862,11 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
         </div>
       </section>)}
 
-      <section className="admin-card">
-        <h2>{section === "settings" ? "榜單設定" : `會員榜${selectedWeek ? `（${selectedWeek.year} 年第 ${selectedWeek.week} 週交榜狀態）` : ""}`}</h2>
-        {section === "settings" && (<div className="admin-row">
+      <section className="admin-card" id="admin-active-dates">
+        <span className="anchor" id="admin-submissions" />
+        <h2>榜分配・榜有效時間・交榜情況{selectedWeek ? `（${selectedWeek.year} 年第 ${selectedWeek.week} 週）` : ""}</h2>
+        <p className="muted">每行可改年份同生效期（form_active_date／to_active_date）；「分配／取消分配」決定呢週邊啲榜要交榜，交榜情況分已交／已分配待交／未分配。</p>
+        {(<div className="admin-row">
           <label>
             新會員榜名稱
             <input value={newChartName} onChange={(e) => setNewChartName(e.target.value)} />
@@ -889,7 +918,7 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
                       {chart.active ? "" : "・已停用"}）
                     </span>
                   </span>
-                  {section === "settings" && (<span className="admin-row" style={{ margin: 0 }}>
+                  {(<span className="admin-row" style={{ margin: 0 }}>
                     <label>年份
                       <input type="number" style={{ width: 80 }}
                         value={chartEdits[chart.id]?.year ?? chart.year}
@@ -919,9 +948,13 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
                     </button>
                   </span>)}
                   {section === "admin" && (<>
-                  <span className={submitted ? "admin-submitted" : "admin-missing"}>
-                    {weekId === null ? "未揀週數" : submitted ? "已交" : "欠交／未標記"}
+                  <span className={submitted ? "admin-submitted" : allocatedIds.has(chart.id) ? "admin-missing" : "muted"}>
+                    {weekId === null ? "未揀週數" : submitted ? "已交" : allocatedIds.has(chart.id) ? "已分配・待交" : "未分配"}
                   </span>
+                  <button type="button" disabled={busy || weekId === null}
+                    onClick={() => toggleAllocation(chart, !allocatedIds.has(chart.id))}>
+                    {allocatedIds.has(chart.id) ? "取消分配" : "分配到呢週"}
+                  </button>
                   <button
                     type="button"
                     disabled={busy || weekId === null}
@@ -938,8 +971,10 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
         )}
         {section === "admin" && weekId !== null && (
           <p className="muted">
-            欠交／未標記（{missingCharts.length}）：
-            {missingCharts.length ? missingCharts.map((c) => c.name).join("、") : "冇，全部交齊"}
+            交榜情況：已交 {submittedIds.size}・已分配待交（{missingCharts.length}）：
+            {missingCharts.length ? missingCharts.map((c) => c.name).join("、") : "冇"}
+            ・未分配（{unallocatedCharts.length}）：
+            {unallocatedCharts.length ? unallocatedCharts.map((c) => c.name).join("、") : "冇"}
           </p>
         )}
       </section>
@@ -968,7 +1003,7 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
         onImported={async () => { await Promise.all([loadBase(), loadWeekCharts()]); }}
       />)}
 
-      {section === "settings" && (<section className="admin-card">
+      {(<section className="admin-card" id="admin-artist-types">
         <h2>歌手分類</h2>
         <div className="admin-row">
           <label>歌手
@@ -996,7 +1031,7 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
         <p className="muted">未分類歌手：{artists.filter((a) => !a.artist_type || a.artist_type === "unknown").map((a) => a.name).join("、") || "冇"}</p>
       </section>)}
 
-      {section === "settings" && supabase && (
+      {supabase && (
         <SongReleaseYear
           supabase={supabase}
           artists={artists}
@@ -1006,7 +1041,7 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
         />
       )}
 
-      {section === "settings" && supabase && (
+      {supabase && (
         <ArtistMapping
           supabase={supabase}
           artists={artists}
@@ -1015,7 +1050,7 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
         />
       )}
 
-      {section === "admin" && (<section className="admin-card">
+      {section === "admin" && (<section className="admin-card" id="admin-entry">
         <h2>入榜編輯{selectedWeek ? `（${selectedWeek.year} 年第 ${selectedWeek.week} 週）` : ""}</h2>
         <div className="admin-row">
           {weekSelector}
