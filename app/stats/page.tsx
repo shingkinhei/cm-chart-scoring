@@ -8,7 +8,8 @@ import StatsControls from "./StatsControls";
 import StatsLoading from "./StatsLoading";
 import ArtistStatsSection from "./ArtistStatsSection";
 import CreditStatsSection from "./CreditStatsSection";
-import { SortableOwnerTable, SortableSongStatsTable } from "./StatsTablesClient";
+import OwnerStatsSection from "./OwnerStatsSection";
+import { SortableSongStatsTable } from "./StatsTablesClient";
 import StatsSection, { StatsSectionToolbar } from "./StatsSection";
 import { BarChart, PointsTrendChart } from "@/app/components/Charts";
 import { AdminOnly } from "@/app/components/AdminGate";
@@ -237,38 +238,18 @@ async function StatsContent({ sp }: { sp: StatsSearchParams }) {
           <StatsSection id="owners" title="榜主分析"
             subtitle={result.selectedOwner
               ? result.selectedOwner.owner
-              : `${result.ownerRows.length} 位榜主`}>
+              : `全部 ${result.ownerRows.length} 位・常規 ${result.ownerRows.filter((o) => o.charts.some((c) => c.kind === "regular")).length}／輪流 ${result.ownerRows.filter((o) => o.charts.some((c) => c.kind === "rotating")).length}`}>
           <p className="muted">
             按榜主（未填榜主以榜名計）統計呢段期間交榜情況、口味同同聯榜嘅一致度：
             「冠軍入聯榜頭十」即佢榜冠軍歌嗰週喺聯榜排頭十嘅比率。
-            上面揀個別榜主可睇詳情。
+            可分頁切換「常規榜」同「輪流榜」，或喺上面揀個別榜主睇詳情。
           </p>
           {result.ownerRows.length === 0 ? (
             <div className="notice"><p>呢年暫時未有榜主資料。</p></div>
           ) : result.selectedOwner ? (
             <OwnerDetail o={result.selectedOwner} />
           ) : (
-            <>
-              <BarChart title="榜主交榜率（%）" unit="%"
-                items={[...result.ownerRows]
-                  .filter((o) => o.submissionRate !== null)
-                  .sort((a, b) => (b.submissionRate ?? 0) - (a.submissionRate ?? 0))
-                  .slice(0, 15)
-                  .map((o) => ({
-                    label: o.owner, sub: `已交 ${o.submittedWeeks}／${o.expectedWeeks} 週`,
-                    value: Math.round((o.submissionRate ?? 0) * 100),
-                  }))} />
-              <BarChart title="榜主冠軍入聯榜頭十率（%）" unit="%"
-                items={[...result.ownerRows]
-                  .filter((o) => o.jointTop10Rate !== null)
-                  .sort((a, b) => (b.jointTop10Rate ?? 0) - (a.jointTop10Rate ?? 0))
-                  .slice(0, 15)
-                  .map((o) => ({
-                    label: o.owner, sub: `${o.jointTop10Count}／${o.championWeeks} 次冠軍`,
-                    value: Math.round((o.jointTop10Rate ?? 0) * 100),
-                  }))} />
-              <SortableOwnerTable rows={result.ownerRows} />
-            </>
+            <OwnerStatsSection rows={result.ownerRows} />
           )}
           </StatsSection>
         </>
