@@ -23,7 +23,7 @@ insert into public.charts(name,kind,year,form_active_date,to_active_date) values
 ('Long''s Music Picks','regular',2025,'2025-01-01','2025-12-31'),
 ('Musicland 歌曲推介流行榜','regular',2025,'2025-01-01','2025-12-31'),
 ('Nick''s Music Selection','regular',2025,'2025-01-01','2025-12-31'),
-('No Man''s Song List (Plugged Edition)','regular',2025,'2025-01-01','2025-12-31'),
+('No Man''s Song List (Plugged Edition)','rotating',2025,'2025-01-01','2025-12-31'),
 ('QUAN''s CHART','regular',2025,'2025-01-01','2025-12-31'),
 ('SSN Chart','regular',2025,'2025-01-01','2025-12-31'),
 ('SUNDAY MUSIC CHART','rotating',2025,'2025-01-01','2025-12-31'),
