@@ -22,10 +22,18 @@ export function useIsAdmin() {
       setEmail(data.session?.user.email ?? null);
       setAuthReady(true);
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       if (!mounted) return;
       setEmail(session?.user.email ?? null);
       setAuthReady(true);
+      if (
+        event === "PASSWORD_RECOVERY" &&
+        typeof window !== "undefined" &&
+        window.location.pathname !== "/admin" &&
+        window.location.pathname !== "/settings"
+      ) {
+        window.location.replace("/admin?type=recovery");
+      }
     });
     return () => {
       mounted = false;

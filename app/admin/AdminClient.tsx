@@ -61,6 +61,9 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
   const [authReady, setAuthReady] = useState(false);
   const [email, setEmail] = useState(ADMIN_EMAIL);
   const [password, setPassword] = useState("");
+  const [forgotMode, setForgotMode] = useState(false);
+  const [resetNotice, setResetNotice] = useState<string | null>(null);
+  const [resetCooldown, setResetCooldown] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -298,15 +301,55 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
     if (chart && chart.year !== weekYear) setChartId(null);
   }, [chartId, weekYear, charts]);
 
+  useEffect(() => {
+    if (resetCooldown <= 0) return;
+    const timer = window.setTimeout(() => setResetCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [resetCooldown]);
+
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     if (!supabase) return;
     setBusy(true);
     setError(null);
+    setResetNotice(null);
     const { error: err } = await supabase.auth.signInWithPassword({ email, password });
     setBusy(false);
     if (err) setError(`登入失敗：${err.message}`);
     else setPassword("");
+  }
+
+  async function handleForgotPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase || resetCooldown > 0) return;
+    const targetEmail = email.trim();
+    if (!targetEmail) {
+      setError("請先輸入管理員電郵地址。");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setResetNotice(null);
+    const redirectTo =
+      typeof window !== "undefined" ? `${window.location.origin}/admin` : undefined;
+    const { error: err } = await supabase.auth.resetPasswordForEmail(
+      targetEmail,
+      redirectTo ? { redirectTo } : undefined,
+    );
+    setBusy(false);
+    if (err) {
+      const rateLimited = /rate limit|for security purposes/i.test(err.message);
+      setError(
+        rateLimited
+          ? `發送太頻密，請稍候再試（${err.message}）。`
+          : `發送重設密碼電郵失敗：${err.message}`,
+      );
+      return;
+    }
+    setResetCooldown(60);
+    setResetNotice(
+      `已向 ${targetEmail} 發送重設密碼電郵（如該電郵已註冊）。請檢查收件匣及垃圾郵件夾，並點擊電郵內連結設定新密碼。`,
+    );
   }
 
   async function handleSetPassword(e: React.FormEvent) {
@@ -325,7 +368,7 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
     const { error: err } = await supabase.auth.updateUser({ password: newPassword });
     setBusy(false);
     if (err) {
-      setError(`設定密碼失敗：${err.message}。連結可能已過期，請重新寄邀請電郵再試。`);
+      setError(`設定密碼失敗：${err.message}。連結可能已過期，請返回登入頁按「忘記密碼」重新發送電郵。`);
       return;
     }
     setNewPassword("");
@@ -706,31 +749,90 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
   if (!session) {
     return (
       <section className="admin-card">
-        <h2>管理員登入</h2>
+        <h2>{forgotMode ? "重設管理員密碼" : "管理員登入"}</h2>
         {(linkError || needsPassword) && (
           <p className="admin-error">
             邀請／重設連結無效或已過期{linkError ? `（${linkError}）` : ""}。
-            請喺 Supabase 後台 Authentication → Users 重新寄邀請電郵，
-            再撳新連結設定密碼；如果已經設定咗密碼，可以直接喺下面登入。
+            請按下方「忘記密碼？」重新寄出重設密碼電郵，再撳新連結設定密碼；如果已經設定咗密碼，可以直接登入。
           </p>
         )}
-        <form onSubmit={handleLogin} className="admin-form">
-          <label>
-            電郵
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          </label>
-          <label>
-            密碼
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-          </label>
-          {error && <p className="admin-error">{error}</p>}
-          <button type="submit" disabled={busy}>{busy ? "登入中…" : "登入"}</button>
-        </form>
+        {forgotMode ? (
+          <form onSubmit={handleForgotPassword} className="admin-form">
+            <p className="muted" style={{ margin: 0 }}>
+              輸入管理員電郵，系統會發送重設密碼連結到你嘅信箱。
+            </p>
+            <label>
+              電郵
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoComplete="email"
+                required
+              />
+            </label>
+            {error && <p className="admin-error">{error}</p>}
+            {resetNotice && <p className="admin-success">{resetNotice}</p>}
+            <div className="admin-row" style={{ marginBottom: 0 }}>
+              <button type="submit" disabled={busy || resetCooldown > 0}>
+                {busy
+                  ? "發送中…"
+                  : resetCooldown > 0
+                    ? `已發送（${resetCooldown} 秒後可重寄）`
+                    : "發送重設密碼電郵"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => {
+                  setForgotMode(false);
+                  setError(null);
+                  setResetNotice(null);
+                }}
+              >
+                返回登入
+              </button>
+            </div>
+          </form>
+        ) : (
+          <form onSubmit={handleLogin} className="admin-form">
+            <label>
+              電郵
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoComplete="email"
+                required
+              />
+            </label>
+            <label>
+              密碼
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
+                required
+              />
+            </label>
+            {error && <p className="admin-error">{error}</p>}
+            <div className="admin-row" style={{ marginBottom: 0 }}>
+              <button type="submit" disabled={busy}>{busy ? "登入中…" : "登入"}</button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => {
+                  setForgotMode(true);
+                  setError(null);
+                  setResetNotice(null);
+                }}
+              >
+                忘記密碼？
+              </button>
+            </div>
+          </form>
+        )}
       </section>
     );
   }
