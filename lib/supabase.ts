@@ -1205,6 +1205,16 @@ export type StatsCreditRow = {
   name: string; totalPoints: number; songCount: number;
   champions: number; topSong: string | null;
 };
+export type CreditPerson = {
+  id: number; name: string; normalized_name: string;
+  artist_id: number | null; note: string | null;
+};
+export type CreditPersonAlias = {
+  id: number; person_id: number; alias: string; normalized_alias: string;
+};
+export type SongCreditLink = {
+  song_id: number; person_id: number; role: CreditRole; sort_order: number;
+};
 type StatsSong = {
   id: number; title: string; primary_artist_id: number;
   collaborators: string | null;

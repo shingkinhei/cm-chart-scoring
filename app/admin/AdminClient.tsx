@@ -12,6 +12,7 @@ import SongArtistEditor from "./SongArtistEditor";
 import PendingSubmissions from "./PendingSubmissions";
 import FutureAllocationPlanner from "./FutureAllocationPlanner";
 import ChartPinManager from "./ChartPinManager";
+import CreditConfig from "./CreditConfig";
 
 const ADMIN_EMAIL = "shingkinhei@gmail.com";
 const MAX_ROWS = 20;
@@ -1281,6 +1282,7 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
             years={years.map((y) => y.year)}
             onChanged={loadBase}
           />
+          <CreditConfig supabase={supabase} artists={artists} />
         </>
       )}
 
