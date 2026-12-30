@@ -861,6 +861,289 @@ export async function getArtistDetail(id: number) {
   };
 }
 
+// ---- 幕後人員資料庫（詞／曲／編／監查詢）----
+
+export type CreditRoleStats = {
+  songCount: number;
+  points: number;
+  champions: number;
+  bestRank: number | null;
+  topSong: { id: number; title: string; artist: string } | null;
+};
+
+export type CreditSummary = {
+  name: string;
+  roles: CreditRole[];
+  byRole: Record<CreditRole, CreditRoleStats>;
+  songCount: number;
+  totalPoints: number;
+  champions: number;
+  bestRank: number | null;
+  topSong: { id: number; title: string; artist: string } | null;
+};
+
+export type CreditDetailSong = {
+  id: number;
+  title: string;
+  artist: string;
+  collaborators: string | null;
+  releaseYear: number | null;
+  releaseDate: string | null;
+  chartedYears: number[];
+  roles: CreditRole[];
+  rolePoints: Partial<Record<CreditRole, number>>;
+  bestRank: number | null;
+  weeksCharted: number;
+  champions: number;
+  songPoints: number;
+};
+
+const ALL_CREDIT_ROLES: CreditRole[] = ["lyricist", "composer", "arranger", "producer"];
+
+function emptyRoleStats(): CreditRoleStats {
+  return { songCount: 0, points: 0, champions: 0, bestRank: null, topSong: null };
+}
+
+export async function getCredits(range?: TimeRangeQuery) {
+  const res = await getSongs(range);
+  if (res.status === "not-configured") return { status: "not-configured" as const };
+  if (res.status === "error") return { status: "error" as const, message: res.message };
+  if (res.status === "empty") {
+    const emptyRange: TimeRangeMeta = {
+      active: false,
+      mode: "all",
+      label: "全部時間",
+      includedWeeksCount: 0,
+      weeks: [],
+    };
+    return {
+      status: "ok" as const,
+      credits: [] as CreditSummary[],
+      creditedSongCount: 0,
+      totalSongCount: 0,
+      timeRange: emptyRange,
+    };
+  }
+
+  type Acc = {
+    name: string;
+    byRole: Record<CreditRole, CreditRoleStats & { topPts: number }>;
+    songIds: Set<number>;
+    totalPoints: number;
+    champions: number;
+    bestRank: number | null;
+    topPts: number;
+    topSong: { id: number; title: string; artist: string } | null;
+  };
+
+  const map = new Map<string, Acc>();
+  let creditedSongCount = 0;
+
+  for (const s of res.songs) {
+    let songHasCredit = false;
+    for (const role of ALL_CREDIT_ROLES) {
+      const rawNames = splitCollaborators(s[role]);
+      if (rawNames.length === 0) continue;
+      songHasCredit = true;
+      const seenInRole = new Map<string, string>();
+      for (const n of rawNames) {
+        const key = normalizeTitle(n);
+        if (key && !seenInRole.has(key)) seenInRole.set(key, n.trim());
+      }
+      const share = seenInRole.size > 0 ? 1 / seenInRole.size : 0;
+      const rolePts = s.cumulativePoints * share;
+
+      for (const [key, displayName] of seenInRole.entries()) {
+        let acc = map.get(key);
+        if (!acc) {
+          acc = {
+            name: displayName,
+            byRole: {
+              lyricist: { ...emptyRoleStats(), topPts: -1 },
+              composer: { ...emptyRoleStats(), topPts: -1 },
+              arranger: { ...emptyRoleStats(), topPts: -1 },
+              producer: { ...emptyRoleStats(), topPts: -1 },
+            },
+            songIds: new Set(),
+            totalPoints: 0,
+            champions: 0,
+            bestRank: null,
+            topPts: -1,
+            topSong: null,
+          };
+          map.set(key, acc);
+        }
+
+        const rs = acc.byRole[role];
+        rs.songCount += 1;
+        rs.points += rolePts;
+        rs.champions += s.champions;
+        if (s.bestRank !== null) {
+          rs.bestRank = rs.bestRank === null ? s.bestRank : Math.min(rs.bestRank, s.bestRank);
+        }
+        if (s.cumulativePoints > rs.topPts) {
+          rs.topPts = s.cumulativePoints;
+          rs.topSong = { id: s.id, title: s.title, artist: s.artist };
+        }
+
+        if (!acc.songIds.has(s.id)) {
+          acc.songIds.add(s.id);
+          acc.totalPoints += s.cumulativePoints;
+          acc.champions += s.champions;
+          if (s.bestRank !== null) {
+            acc.bestRank = acc.bestRank === null ? s.bestRank : Math.min(acc.bestRank, s.bestRank);
+          }
+          if (s.cumulativePoints > acc.topPts) {
+            acc.topPts = s.cumulativePoints;
+            acc.topSong = { id: s.id, title: s.title, artist: s.artist };
+          }
+        }
+      }
+    }
+    if (songHasCredit) creditedSongCount += 1;
+  }
+
+  const credits: CreditSummary[] = [...map.values()]
+    .map((acc) => ({
+      name: acc.name,
+      roles: ALL_CREDIT_ROLES.filter((r) => acc.byRole[r].songCount > 0),
+      byRole: {
+        lyricist: {
+          songCount: acc.byRole.lyricist.songCount,
+          points: acc.byRole.lyricist.points,
+          champions: acc.byRole.lyricist.champions,
+          bestRank: acc.byRole.lyricist.bestRank,
+          topSong: acc.byRole.lyricist.topSong,
+        },
+        composer: {
+          songCount: acc.byRole.composer.songCount,
+          points: acc.byRole.composer.points,
+          champions: acc.byRole.composer.champions,
+          bestRank: acc.byRole.composer.bestRank,
+          topSong: acc.byRole.composer.topSong,
+        },
+        arranger: {
+          songCount: acc.byRole.arranger.songCount,
+          points: acc.byRole.arranger.points,
+          champions: acc.byRole.arranger.champions,
+          bestRank: acc.byRole.arranger.bestRank,
+          topSong: acc.byRole.arranger.topSong,
+        },
+        producer: {
+          songCount: acc.byRole.producer.songCount,
+          points: acc.byRole.producer.points,
+          champions: acc.byRole.producer.champions,
+          bestRank: acc.byRole.producer.bestRank,
+          topSong: acc.byRole.producer.topSong,
+        },
+      },
+      songCount: acc.songIds.size,
+      totalPoints: acc.totalPoints,
+      champions: acc.champions,
+      bestRank: acc.bestRank,
+      topSong: acc.topSong,
+    }))
+    .sort(
+      (a, b) =>
+        b.totalPoints - a.totalPoints ||
+        b.songCount - a.songCount ||
+        a.name.localeCompare(b.name, "zh-Hant"),
+    );
+
+  return {
+    status: "ok" as const,
+    credits,
+    creditedSongCount,
+    totalSongCount: res.songs.length,
+    timeRange: res.timeRange,
+  };
+}
+
+export async function getCreditDetail(rawName: string) {
+  const targetKey = normalizeTitle(rawName);
+  if (!targetKey) return { status: "not-found" as const };
+  const res = await getSongs();
+  if (res.status === "not-configured") return { status: "not-configured" as const };
+  if (res.status === "error") return { status: "error" as const, message: res.message };
+  if (res.status === "empty") return { status: "not-found" as const };
+
+  let displayName: string | null = null;
+  const byRole: Record<CreditRole, CreditRoleStats> = {
+    lyricist: emptyRoleStats(),
+    composer: emptyRoleStats(),
+    arranger: emptyRoleStats(),
+    producer: emptyRoleStats(),
+  };
+  const songs: CreditDetailSong[] = [];
+
+  for (const s of res.songs) {
+    const matchedRoles: CreditRole[] = [];
+    const rolePoints: Partial<Record<CreditRole, number>> = {};
+
+    for (const role of ALL_CREDIT_ROLES) {
+      const names = splitCollaborators(s[role]);
+      if (names.length === 0) continue;
+      const seen = new Map<string, string>();
+      for (const n of names) {
+        const k = normalizeTitle(n);
+        if (k && !seen.has(k)) seen.set(k, n.trim());
+      }
+      const matched = seen.get(targetKey);
+      if (!matched) continue;
+      if (!displayName) displayName = matched;
+      matchedRoles.push(role);
+      const pts = s.cumulativePoints / seen.size;
+      rolePoints[role] = pts;
+
+      const rs = byRole[role];
+      rs.songCount += 1;
+      rs.points += pts;
+      rs.champions += s.champions;
+      if (s.bestRank !== null) {
+        rs.bestRank = rs.bestRank === null ? s.bestRank : Math.min(rs.bestRank, s.bestRank);
+      }
+    }
+
+    if (matchedRoles.length > 0) {
+      songs.push({
+        id: s.id,
+        title: s.title,
+        artist: s.artist,
+        collaborators: s.collaborators,
+        releaseYear: s.releaseYear,
+        releaseDate: s.releaseDate,
+        chartedYears: s.years,
+        roles: matchedRoles,
+        rolePoints,
+        bestRank: s.bestRank,
+        weeksCharted: s.weeksCharted,
+        champions: s.champions,
+        songPoints: s.cumulativePoints,
+      });
+    }
+  }
+
+  if (!displayName || songs.length === 0) {
+    return { status: "not-found" as const };
+  }
+
+  songs.sort(
+    (a, b) =>
+      b.songPoints - a.songPoints ||
+      (b.releaseYear ?? 0) - (a.releaseYear ?? 0) ||
+      a.title.localeCompare(b.title, "zh-Hant"),
+  );
+
+  return {
+    status: "ok" as const,
+    name: displayName,
+    roles: ALL_CREDIT_ROLES.filter((r) => byRole[r].songCount > 0),
+    byRole,
+    songs,
+    totalSongPoints: songs.reduce((sum, s) => sum + s.songPoints, 0),
+  };
+}
+
 // ---- Statistics: per-chart + quarterly / yearly / week-range ----
 
 export type StatsPeriod = "quarter" | "year" | "range";

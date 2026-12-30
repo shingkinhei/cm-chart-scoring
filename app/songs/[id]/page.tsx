@@ -1,8 +1,23 @@
 import Link from "next/link";
-import { ARTIST_TYPE_LABEL, getSongDetail } from "@/lib/supabase";
+import { ARTIST_TYPE_LABEL, getSongDetail, splitCollaborators } from "@/lib/supabase";
 import { RankTrendChart } from "@/app/components/Charts";
 
 export const dynamic = "force-dynamic";
+
+function CreditLinks({ value }: { value: string | null }) {
+  const names = splitCollaborators(value);
+  if (names.length === 0) return <>—</>;
+  return (
+    <>
+      {names.map((name, i) => (
+        <span key={`${name}-${i}`}>
+          {i > 0 && " / "}
+          <Link href={`/credits/${encodeURIComponent(name)}`}>{name}</Link>
+        </span>
+      ))}
+    </>
+  );
+}
 
 export default async function SongDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -24,7 +39,7 @@ export default async function SongDetailPage({ params }: { params: Promise<{ id:
       <p>主唱：{s.artist} <span className="tag">{ARTIST_TYPE_LABEL[s.artistType]}</span></p>
       <p>合唱歌手：{s.collaborators ?? "—"}</p>
       <p>
-        作詞：{s.lyricist ?? "—"}　作曲：{s.composer ?? "—"}　編曲：{s.arranger ?? "—"}　監製：{s.producer ?? "—"}
+        作詞：<CreditLinks value={s.lyricist} />　作曲：<CreditLinks value={s.composer} />　編曲：<CreditLinks value={s.arranger} />　監製：<CreditLinks value={s.producer} />
       </p>
       <p className="muted">累計分全年計法：只計每週聯榜Top10週數分數（官方頒獎禮計法）；冠軍次數即聯榜冠軍週數。</p>
       <p>推出年份：{s.releaseYear ?? "—"}　派台日期：{s.releaseDate ?? "—"}　語言：{s.language ?? "—"}</p>

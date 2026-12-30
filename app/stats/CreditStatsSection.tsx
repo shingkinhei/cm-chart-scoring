@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
   formatPoints,
@@ -70,7 +71,9 @@ function RoleTable({ rows, limit = 30 }: { rows: StatsCreditRow[]; limit?: numbe
           {sorted.slice(0, limit).map((r, i) => (
             <tr key={r.name} className={i === 0 ? "champion top10" : i < 3 ? "top10" : ""}>
               <td className="num rank">{i + 1}</td>
-              <td className="song-title">{r.name}</td>
+              <td className="song-title">
+                <Link href={`/credits/${encodeURIComponent(r.name)}`}>{r.name}</Link>
+              </td>
               <td className="num">{formatPoints(r.totalPoints)}</td>
               <td className="num">{r.songCount}</td>
               <td className="num hide-sm">{r.champions}</td>
@@ -143,6 +146,7 @@ export default function CreditStatsSection({
                 label: r.name,
                 sub: `${r.songCount} 首${r.champions > 0 ? ` · ${r.champions} 冠` : ""}`,
                 value: r.totalPoints,
+                href: `/credits/${encodeURIComponent(r.name)}`,
               }))}
             />
           )}

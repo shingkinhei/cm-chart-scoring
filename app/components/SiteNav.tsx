@@ -14,9 +14,9 @@ const PUBLIC_PRIMARY_LINKS = [
 const DATABASE_LINKS = [
   { href: "/songs", label: "歌曲查詢" },
   { href: "/artists", label: "歌手查詢" },
+  { href: "/credits", label: "幕後查詢" },
   { href: "/charts", label: "會員榜單" },
   { href: "/rotating", label: "輪流榜時間表" },
-  { href: "/stats#stats-credits", label: "幕後詞曲編監" },
 ];
 
 const PUBLIC_EXTRA_LINKS = [
