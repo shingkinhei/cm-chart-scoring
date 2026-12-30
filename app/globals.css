@@ -228,29 +228,92 @@ a:hover {
   border-top: 1px solid var(--border);
   background: var(--bg-elevated);
   padding: 12px 20px 18px;
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
 }
 .nav-mobile-drawer.open {
   display: block;
 }
-.nav-mobile-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.nav-mobile-stack {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
 }
-.nav-mobile-grid a {
-  display: block;
-  padding: 9px 12px;
-  border-radius: 8px;
+.nav-mobile-item,
+.nav-mobile-group-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 9px;
   background: var(--surface);
   border: 1px solid var(--border);
+  color: var(--text-soft);
+  font: inherit;
+  font-size: 0.94rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+.nav-mobile-item:hover,
+.nav-mobile-group-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+  text-decoration: none;
+}
+.nav-mobile-item.active,
+.nav-mobile-group-btn.active {
+  border-color: rgba(242, 184, 75, 0.45);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.nav-mobile-chevron {
+  display: inline-block;
+  transition: transform 0.16s ease;
+  font-size: 0.85rem;
+}
+.nav-mobile-group-btn.open .nav-mobile-chevron {
+  transform: rotate(180deg);
+}
+.nav-mobile-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.nav-mobile-sublist {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.nav-mobile-sublist a {
+  display: block;
+  padding: 8px 12px;
+  border-radius: 7px;
   color: var(--text-soft);
   font-size: 0.9rem;
   font-weight: 500;
 }
-.nav-mobile-grid a.active {
-  border-color: rgba(242, 184, 75, 0.45);
-  color: var(--accent);
+.nav-mobile-sublist a:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  text-decoration: none;
+}
+.nav-mobile-sublist a.active {
   background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.nav-mobile-cta {
+  margin-top: 4px;
+  justify-content: center;
+  padding: 11px 14px;
+  font-size: 0.94rem;
 }
 
 @media (max-width: 960px) {

@@ -41,13 +41,24 @@ export default function SiteNav() {
   const [dbOpen, setDbOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileDbOpen, setMobileDbOpen] = useState(false);
+  const [mobileAdminOpen, setMobileAdminOpen] = useState(false);
+  const headerRef = useRef<HTMLDivElement>(null);
   const dbRef = useRef<HTMLDivElement>(null);
   const adminRef = useRef<HTMLDivElement>(null);
+
+  const closeMobile = () => {
+    setMobileOpen(false);
+    setMobileDbOpen(false);
+    setMobileAdminOpen(false);
+  };
 
   useEffect(() => {
     setDbOpen(false);
     setAdminOpen(false);
     setMobileOpen(false);
+    setMobileDbOpen(false);
+    setMobileAdminOpen(false);
   }, [pathname]);
 
   useEffect(() => {
@@ -58,6 +69,9 @@ export default function SiteNav() {
       }
       if (adminRef.current && !adminRef.current.contains(target)) {
         setAdminOpen(false);
+      }
+      if (headerRef.current && !headerRef.current.contains(target)) {
+        setMobileOpen(false);
       }
     }
     function onKey(e: KeyboardEvent) {
@@ -90,7 +104,7 @@ export default function SiteNav() {
     pathname.startsWith("/social");
 
   return (
-    <div className="site-header-wrap">
+    <div className="site-header-wrap" ref={headerRef}>
       <header className="site-header-inner">
         <Link href="/" className="site-brand">
           <span className="site-brand-mark" aria-hidden="true">CM</span>
@@ -186,31 +200,99 @@ export default function SiteNav() {
         </button>
       </header>
 
-      <div className={`nav-mobile-drawer${mobileOpen ? " open" : ""}`}>
-        <div className="nav-mobile-grid">
-          <Link href="/" className={isActive("/") ? "active" : undefined}>總覽 Dashboard</Link>
-          <Link href="/submit" className={isActive("/submit") ? "active" : undefined}>＋ 榜主交榜</Link>
-          <Link href="/rankings" className={isActive("/rankings") ? "active" : undefined}>每週名次</Link>
-          <Link href="/stats" className={isActive("/stats") ? "active" : undefined}>走勢統計</Link>
-          <Link href="/songs" className={isActive("/songs") ? "active" : undefined}>歌曲查詢</Link>
-          <Link href="/artists" className={isActive("/artists") ? "active" : undefined}>歌手查詢</Link>
-          <Link href="/charts" className={isActive("/charts") ? "active" : undefined}>會員榜單</Link>
-          <Link href="/rotating" className={isActive("/rotating") ? "active" : undefined}>輪流榜時間表</Link>
-          <Link href="/rules" className={isActive("/rules") ? "active" : undefined}>計分規則</Link>
+      <nav className={`nav-mobile-drawer${mobileOpen ? " open" : ""}`} aria-label="手機導覽">
+        <div className="nav-mobile-stack">
+          {PUBLIC_PRIMARY_LINKS.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`nav-mobile-item${isActive(item.href) ? " active" : ""}`}
+              onClick={closeMobile}
+            >
+              {item.label}
+            </Link>
+          ))}
+
+          <div className="nav-mobile-group">
+            <button
+              type="button"
+              className={`nav-mobile-group-btn${dbActive ? " active" : ""}${mobileDbOpen ? " open" : ""}`}
+              aria-expanded={mobileDbOpen}
+              onClick={() => {
+                setMobileDbOpen((v) => !v);
+                setMobileAdminOpen(false);
+              }}
+            >
+              <span>資料庫</span>
+              <span className="nav-mobile-chevron" aria-hidden="true">▾</span>
+            </button>
+            {mobileDbOpen && (
+              <div className="nav-mobile-sublist">
+                {DATABASE_LINKS.map((item) => (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={isActive(item.href) ? "active" : undefined}
+                    onClick={closeMobile}
+                  >
+                    {item.label}
+                  </Link>
+                ))}
+                <div className="nav-dropdown-divider" />
+                {PUBLIC_EXTRA_LINKS.map((item) => (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={isActive(item.href) ? "active" : undefined}
+                    onClick={closeMobile}
+                  >
+                    {item.label}
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+
           {isAdmin && (
-            <>
-              <Link href="/admin" className={isActive("/admin") ? "active" : undefined}>管理員工作台</Link>
-              <Link href="/social" className={isActive("/social") ? "active" : undefined}>Social 出圖</Link>
-              <Link href="/admin#admin-allocation">榜分配／審核</Link>
-              <Link href="/admin#admin-future-allocation">未來交榜編排</Link>
-              <Link href="/admin#admin-pins">交榜 PIN 碼</Link>
-              <Link href="/admin#admin-songs">歌曲管理</Link>
-              <Link href="/admin#admin-artists">歌手管理</Link>
-              <Link href="/settings" className={isActive("/settings") ? "active" : undefined}>系統設定</Link>
-            </>
+            <div className="nav-mobile-group">
+              <button
+                type="button"
+                className={`nav-mobile-group-btn${adminActive ? " active" : ""}${mobileAdminOpen ? " open" : ""}`}
+                aria-expanded={mobileAdminOpen}
+                onClick={() => {
+                  setMobileAdminOpen((v) => !v);
+                  setMobileDbOpen(false);
+                }}
+              >
+                <span>管理員</span>
+                <span className="nav-mobile-chevron" aria-hidden="true">▾</span>
+              </button>
+              {mobileAdminOpen && (
+                <div className="nav-mobile-sublist">
+                  {ADMIN_LINKS.map((item) => (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      className={isActive(item.href) && !item.href.includes("#") ? "active" : undefined}
+                      onClick={closeMobile}
+                    >
+                      {item.label}
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
+
+          <Link
+            href="/submit"
+            className="nav-cta nav-mobile-cta"
+            onClick={closeMobile}
+          >
+            ＋ 榜主交榜
+          </Link>
         </div>
-      </div>
+      </nav>
     </div>
   );
 }
