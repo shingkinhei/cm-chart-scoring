@@ -118,8 +118,12 @@ export const ARTIST_TYPE_LABEL: Record<ArtistType, string> = {
   male: "男歌手", female: "女歌手", group: "組合", mixed: "合作", unknown: "未分類",
 };
 
+export type SongCredits = Record<"composer" | "lyricist" | "arranger" | "producer", string[]>;
+export const emptySongCredits = (): SongCredits => ({ composer: [], lyricist: [], arranger: [], producer: [] });
 export type SongSummary = {
   id: number; title: string; artist: string; collaborators: string | null; artistType: ArtistType;
+  /** 詞／曲／編／監 canonical names from credit config, text fallback. */
+  credits: SongCredits;
   years: number[]; cumulativePoints: number; champions: number;
   weeksCharted: number; bestRank: number | null;
   latestYear: number | null; latestWeek: number | null;
@@ -143,10 +147,15 @@ export async function getSongs(): Promise<
 > {
   const supabase = getSupabase();
   if (!supabase) return { status: "not-configured" };
-  const [songsRes, rankingRes, weeksRes] = await Promise.all([
-    supabase.from("songs").select("id, title, collaborators, release_date, release_year, language, artists:primary_artist_id(name, artist_type)"),
+  const [songsRes, rankingRes, weeksRes, creditConfig] = await Promise.all([
+    (async () => {
+      const withCredits = await supabase.from("songs").select("id, title, collaborators, release_date, release_year, language, composer, lyricist, arranger, producer, artists:primary_artist_id(name, artist_type)");
+      if (!withCredits.error) return withCredits;
+      return supabase.from("songs").select("id, title, collaborators, release_date, release_year, language, artists:primary_artist_id(name, artist_type)");
+    })(),
     supabase.from("weekly_ranking").select("week_id, song_id, total_points, champions, rank"),
     supabase.from("weeks").select("id, year, week"),
+    fetchCreditConfig(supabase),
   ]);
   if (songsRes.error) return { status: "error", message: songsRes.error.message };
   if (rankingRes.error) return { status: "error", message: rankingRes.error.message };
@@ -168,10 +177,12 @@ export async function getSongs(): Promise<
     if (key > a.latestKey) { a.latestKey = key; a.latestYear = w.year; a.latestWeek = w.week; a.latestRank = r.rank; a.latestPoints = r.total_points; }
     agg.set(r.song_id, a);
   }
+  const creditsBySong = resolveCreditsBySong(creditConfig, songs as any[]);
   const summaries: SongSummary[] = (songs as any[]).map((s) => {
     const a = agg.get(s.id);
     return {
       id: s.id, title: s.title, artist: artistName(s.artists), collaborators: s.collaborators ?? null, artistType: artistTypeOf(s.artists),
+      credits: creditsBySong.get(s.id) ?? emptySongCredits(),
       years: a ? [...a.years].sort((x, y) => y - x) : [],
       cumulativePoints: a?.points ?? 0, champions: a?.champions ?? 0,
       weeksCharted: a?.weekIds.size ?? 0, bestRank: a?.bestRank ?? null,
@@ -231,6 +242,7 @@ export async function getSongDetail(id: number): Promise<
   const summary: SongSummary = {
     id: (song as any).id, title: (song as any).title, artist: artistName((song as any).artists),
     collaborators: (song as any).collaborators ?? null,
+    credits: emptySongCredits(),
     artistType: artistTypeOf((song as any).artists),
     years: [...new Set(history.map((h) => h.year))].sort((a, b) => b - a),
     // Official annual method: only joint-Top-10 weeks count; champions = joint #1 weeks.
@@ -275,6 +287,7 @@ export async function getSongDetail(id: number): Promise<
       }
     }
   }
+  summary.credits = credits;
   return { status: "ok", detail: { summary, credits, history: history.map(({ weekId, ...h }) => h), latestCharts, latestYear: latest?.year ?? null, latestWeek: latest?.week ?? null } };
 }
 
@@ -691,6 +704,40 @@ export async function fetchCreditConfig(supabase: SupabaseClient) {
     aliases: error ? [] : aliasesRes.rows,
     links: error ? [] : linksRes.rows,
   };
+}
+
+/** Canonical credits per song: song_credits links first; per role with
+ *  no links, split the songs.* text and resolve spellings/aliases to
+ *  the canonical credit_people name. Shared by list/detail/stats logic. */
+export function resolveCreditsBySong(
+  config: Awaited<ReturnType<typeof fetchCreditConfig>>,
+  songs: { id: number; composer?: string | null; lyricist?: string | null; arranger?: string | null; producer?: string | null }[],
+): Map<number, SongCredits> {
+  const personById = new Map(config.people.map((p) => [p.id, p]));
+  const bySpelling = new Map<string, CreditPerson>();
+  for (const p of config.people) bySpelling.set(normalizeTitle(p.name), p);
+  for (const a of config.aliases) {
+    const person = personById.get(a.person_id);
+    if (person) bySpelling.set(normalizeTitle(a.alias), person);
+  }
+  const out = new Map<number, SongCredits>();
+  for (const song of songs) out.set(song.id, emptySongCredits());
+  for (const link of [...config.links].sort((a, b) => a.sort_order - b.sort_order || a.person_id - b.person_id)) {
+    const person = personById.get(link.person_id);
+    const credits = out.get(link.song_id);
+    if (person && credits && !credits[link.role].includes(person.name)) credits[link.role].push(person.name);
+  }
+  for (const song of songs) {
+    const credits = out.get(song.id)!;
+    for (const role of ["composer", "lyricist", "arranger", "producer"] as const) {
+      if (credits[role].length) continue;
+      for (const name of splitCollaborators(song[role])) {
+        const canonical = bySpelling.get(normalizeTitle(name))?.name ?? name;
+        if (!credits[role].includes(canonical)) credits[role].push(canonical);
+      }
+    }
+  }
+  return out;
 }
 
 async function loadStatsBase(supabase: SupabaseClient) {

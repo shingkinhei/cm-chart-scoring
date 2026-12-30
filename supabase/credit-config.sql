@@ -21,6 +21,8 @@
 --   * 幕後統計 prefers song_credits and only falls back to splitting
 --     the text (still resolving aliases) for songs with no config rows.
 -- Manage people/aliases/merges in /admin#admin-credits.
+-- Then run credit-config-sync.sql for the reverse direction
+-- (config rename/merge/delete -> canonical songs.* text columns).
 
 -- Text columns first, in case song-credits.sql was never run.
 alter table public.songs add column if not exists composer text;

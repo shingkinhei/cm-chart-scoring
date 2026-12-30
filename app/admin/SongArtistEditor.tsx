@@ -5,8 +5,10 @@ import { useEffect, useMemo, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   fetchCreditConfig, normalizeTitle, splitCollaborators,
-  type CreditPerson,
+  type CreditPerson, type CreditPersonAlias,
 } from "@/lib/supabase";
+
+type CreditPick = { id: number | null; name: string };
 
 type Artist = { id: number; name: string; artist_type?: string | null; debut_year?: number | null };
 type Song = {
@@ -54,7 +56,10 @@ export default function SongArtistEditor({
   const [primaryName, setPrimaryName] = useState("");
   const [featuredText, setFeaturedText] = useState("");
   const [releaseYear, setReleaseYear] = useState("");
-  const [credits, setCredits] = useState<Record<CreditKey, string>>({
+  const [credits, setCredits] = useState<Record<CreditKey, CreditPick[]>>({
+    composer: [], lyricist: [], arranger: [], producer: [],
+  });
+  const [creditQuery, setCreditQuery] = useState<Record<CreditKey, string>>({
     composer: "", lyricist: "", arranger: "", producer: "",
   });
 
@@ -69,30 +74,39 @@ export default function SongArtistEditor({
   // and per-song config links so the editor shows canonical names
   // (saving the text then re-syncs links via the DB trigger).
   const [creditPeople, setCreditPeople] = useState<CreditPerson[]>([]);
-  const [creditAliases, setCreditAliases] = useState<string[]>([]);
+  const [creditAliases, setCreditAliases] = useState<CreditPersonAlias[]>([]);
+  const [creditConfigAvailable, setCreditConfigAvailable] = useState(false);
   const [configCreditsBySong, setConfigCreditsBySong] = useState<
-    Map<number, Partial<Record<CreditKey, string[]>>>>(new Map());
-  useEffect(() => {
-    let cancelled = false;
-    void fetchCreditConfig(supabase).then((config) => {
-      if (cancelled || !config.available) return;
-      setCreditPeople(config.people);
-      setCreditAliases(config.aliases.map((a) => a.alias));
-      const personById = new Map(config.people.map((person) => [person.id, person]));
-      const bySong = new Map<number, Partial<Record<CreditKey, string[]>>>();
-      for (const link of [...config.links]
-        .sort((a, b) => a.sort_order - b.sort_order || a.person_id - b.person_id)) {
-        const person = personById.get(link.person_id);
-        if (!person) continue;
-        const byRole = bySong.get(link.song_id) ??
-          bySong.set(link.song_id, {}).get(link.song_id)!;
-        const names = byRole[link.role] ?? (byRole[link.role] = []);
-        if (!names.includes(person.name)) names.push(person.name);
-      }
-      setConfigCreditsBySong(bySong);
-    });
-    return () => { cancelled = true; };
-  }, [supabase]);
+    Map<number, Partial<Record<CreditKey, CreditPick[]>>>>(new Map());
+  const loadCreditConfig = async () => {
+    const config = await fetchCreditConfig(supabase);
+    setCreditConfigAvailable(config.available);
+    if (!config.available) return;
+    setCreditPeople(config.people);
+    setCreditAliases(config.aliases);
+    const personById = new Map(config.people.map((person) => [person.id, person]));
+    const bySong = new Map<number, Partial<Record<CreditKey, CreditPick[]>>>();
+    for (const link of [...config.links]
+      .sort((a, b) => a.sort_order - b.sort_order || a.person_id - b.person_id)) {
+      const person = personById.get(link.person_id);
+      if (!person) continue;
+      const byRole = bySong.get(link.song_id) ??
+        bySong.set(link.song_id, {}).get(link.song_id)!;
+      const picks = byRole[link.role] ?? (byRole[link.role] = []);
+      if (!picks.some((pick) => pick.id === person.id)) picks.push({ id: person.id, name: person.name });
+    }
+    setConfigCreditsBySong(bySong);
+  };
+  useEffect(() => { void loadCreditConfig(); }, [supabase]); // eslint-disable-line react-hooks/exhaustive-deps
+  const creditPersonBySpelling = useMemo(() => {
+    const map = new Map<string, CreditPerson>();
+    for (const person of creditPeople) map.set(normalizeTitle(person.name), person);
+    for (const alias of creditAliases) {
+      const person = creditPeople.find((p) => p.id === alias.person_id);
+      if (person) map.set(normalizeTitle(alias.alias), person);
+    }
+    return map;
+  }, [creditPeople, creditAliases]);
 
   const artistNameById = useMemo(
     () => new Map(artists.map((a) => [a.id, a.name])), [artists]);
@@ -129,12 +143,17 @@ export default function SongArtistEditor({
       s.release_year ? String(s.release_year)
         : s.release_date ? s.release_date.slice(0, 4) : "");
     const configCredits = configCreditsBySong.get(s.id);
+    const picksFor = (key: CreditKey): CreditPick[] =>
+      configCredits?.[key]?.length ? configCredits[key]! :
+      splitCollaborators(s[key]).map((name) => {
+        const person = creditPersonBySpelling.get(normalizeTitle(name));
+        return person ? { id: person.id, name: person.name } : { id: null, name };
+      });
     setCredits({
-      composer: configCredits?.composer?.join(" / ") ?? s.composer ?? "",
-      lyricist: configCredits?.lyricist?.join(" / ") ?? s.lyricist ?? "",
-      arranger: configCredits?.arranger?.join(" / ") ?? s.arranger ?? "",
-      producer: configCredits?.producer?.join(" / ") ?? s.producer ?? "",
+      composer: picksFor("composer"), lyricist: picksFor("lyricist"),
+      arranger: picksFor("arranger"), producer: picksFor("producer"),
     });
+    setCreditQuery({ composer: "", lyricist: "", arranger: "", producer: "" });
     setError(null); setMessage(null);
   }
 
@@ -202,11 +221,32 @@ export default function SongArtistEditor({
         return;
       }
 
+      // Resolve picker selections to config people (creating new ones),
+      // then derive the songs.* text columns from canonical names so
+      // config, text columns, list/detail and stats all agree.
+      const resolvedCredits = {} as Record<CreditKey, CreditPick[]>;
+      for (const { key } of CREDIT_FIELDS) {
+        const picks: CreditPick[] = [];
+        for (const pick of [...new Map(credits[key].map((x) => [normalizeTitle(x.name), x] as const)).values()]) {
+          const known = pick.id !== null
+            ? creditPeople.find((person) => person.id === pick.id)
+            : creditPersonBySpelling.get(normalizeTitle(pick.name));
+          if (known) {
+            if (!picks.some((x) => x.id === known.id)) picks.push({ id: known.id, name: known.name });
+          } else if (creditConfigAvailable) {
+            const { data, error: personErr } = await supabase.from("credit_people")
+              .insert({ name: pick.name, normalized_name: normalizeTitle(pick.name) })
+              .select("id, name, normalized_name, artist_id, note").single();
+            if (personErr) throw new Error(`新增幕後人「${pick.name}」失敗：${personErr.message}`);
+            picks.push({ id: (data as CreditPerson).id, name: (data as CreditPerson).name });
+          } else if (!picks.some((x) => normalizeTitle(x.name) === normalizeTitle(pick.name))) {
+            picks.push(pick);
+          }
+        }
+        resolvedCredits[key] = picks;
+      }
       const creditValues = Object.fromEntries(CREDIT_FIELDS.map(({ key }) => {
-        const names = [...new Map(
-          splitCollaborators(credits[key])
-            .map((n) => [normalizeTitle(n), n] as const),
-        ).values()];
+        const names = resolvedCredits[key].map((pick) => pick.name);
         return [key, names.length ? names.join(" / ") : null];
       })) as Record<CreditKey, string | null>;
       const baseUpdate = {
@@ -228,6 +268,20 @@ export default function SongArtistEditor({
           .update(baseUpdate).eq("id", song.id));
       }
       if (err) { fail(`儲存歌曲失敗：${err.message}`); return; }
+      if (creditsSaved && creditConfigAvailable) {
+        const { error: delCreditErr } = await supabase.from("song_credits")
+          .delete().eq("song_id", song.id);
+        if (delCreditErr) { fail(`歌曲已儲存，但同步幕後 config 連結失敗：${delCreditErr.message}`); return; }
+        const linkRows = CREDIT_FIELDS.flatMap(({ key }) =>
+          resolvedCredits[key].filter((pick) => pick.id !== null)
+            .map((pick, i) => ({ song_id: song.id, person_id: pick.id!, role: key, sort_order: i + 1 })));
+        if (linkRows.length) {
+          const { error: linkCreditErr } = await supabase.from("song_credits").insert(linkRows);
+          if (linkCreditErr) { fail(`歌曲已儲存，但寫入幕後 config 連結失敗：${linkCreditErr.message}`); return; }
+        }
+        setCredits(resolvedCredits);
+        await loadCreditConfig();
+      }
 
       // Sync song_artists: primary row + featured rows (half points are
       // applied at scoring time from role, share stays 1 as elsewhere).
@@ -336,7 +390,7 @@ export default function SongArtistEditor({
         <p className="muted">
           搜尋歌名／主唱／合唱／幕後姓名揀歌，改歌名、主唱、合唱歌手（用「/」分隔多位，
           冇就留空；新歌手名會自動建立）、推出年份同幕後資料
-          （作曲／作詞／編曲／監製，多人同樣用「/」分隔，幕後統計會平分；姓名會跟幕後 config 歸一，別名會計入同一人，新名儲存後自動建立）。
+          （作曲／作詞／編曲／監製由幕後 config 多選，搜尋姓名／別名加入，新名儲存後自動建立；歌曲文字欄會同步 canonical 名，幕後統計平分）。
           儲存會同步歌手對應表，合唱計半分。公開頁：<Link href="/songs">歌曲列表 →</Link>
         </p>
         {error && <p className="admin-error">{error}</p>}
@@ -397,15 +451,45 @@ export default function SongArtistEditor({
                 onChange={(e) => setReleaseYear(e.target.value)}
               />
             </label>
-            {CREDIT_FIELDS.map(({ key, label }) => (
-              <label key={key}>{label}（/ 分隔，可留空）
-                <input
-                  list="song-artist-editor-credit-people"
-                  value={credits[key]} placeholder="例如 林家謙 / 陳詠謙"
-                  onChange={(e) => setCredits((c) => ({ ...c, [key]: e.target.value }))}
-                />
-              </label>
-            ))}
+            {CREDIT_FIELDS.map(({ key, label }) => {
+              const query = creditQuery[key].trim();
+              const needle = normalizeTitle(query);
+              const results = needle ? creditPeople.filter((person) =>
+                !credits[key].some((pick) => pick.id === person.id) &&
+                (normalizeTitle(person.name).includes(needle) ||
+                 creditAliases.some((a) => a.person_id === person.id && normalizeTitle(a.alias).includes(needle))))
+                .slice(0, 8) : [];
+              const exact = query && creditPersonBySpelling.has(needle);
+              return (
+              <div key={key} style={{ minWidth: 240 }}>
+                <span>{label}（config 多選）</span>
+                <div>
+                  {credits[key].map((pick, i) => (
+                    <span key={`${pick.id ?? pick.name}-${i}`} className="tag" style={{ marginRight: 4 }}>
+                      {pick.name}{pick.id === null ? "（新）" : ""}
+                      <button type="button" aria-label={`移除${pick.name}`} disabled={busy}
+                        onClick={() => setCredits((c) => ({ ...c, [key]: c[key].filter((_, j) => j !== i) }))}>×</button>
+                    </span>
+                  ))}
+                  {credits[key].length === 0 && <span className="muted">未填</span>}
+                </div>
+                <input value={creditQuery[key]} placeholder="搜尋幕後人／別名"
+                  onChange={(e) => setCreditQuery((q) => ({ ...q, [key]: e.target.value }))} />
+                {results.map((person) => (
+                  <button key={person.id} type="button" disabled={busy}
+                    onClick={() => { setCredits((c) => ({ ...c, [key]: [...c[key], { id: person.id, name: person.name }] })); setCreditQuery((q) => ({ ...q, [key]: "" })); }}>
+                    ＋{person.name}
+                  </button>
+                ))}
+                {query && !exact && (
+                  <button type="button" disabled={busy}
+                    onClick={() => { setCredits((c) => ({ ...c, [key]: [...c[key], { id: null, name: query }] })); setCreditQuery((q) => ({ ...q, [key]: "" })); }}>
+                    ＋新增「{query}」
+                  </button>
+                )}
+              </div>
+              );
+            })}
             <button type="button" disabled={busy} onClick={() => void saveSong()}>
               {busy ? "儲存中…" : "儲存歌曲"}
             </button>
@@ -414,14 +498,6 @@ export default function SongArtistEditor({
         )}
         <datalist id="song-artist-editor-artists">
           {artists.map((a) => <option key={a.id} value={a.name} />)}
-        </datalist>
-        <datalist id="song-artist-editor-credit-people">
-          {creditPeople.map((person) => (
-            <option key={person.id} value={person.name} />
-          ))}
-          {creditAliases.map((alias) => (
-            <option key={alias} value={alias} />
-          ))}
         </datalist>
       </section>
 

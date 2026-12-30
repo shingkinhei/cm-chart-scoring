@@ -15,8 +15,9 @@ const ROLE_LABEL = Object.fromEntries(CREDIT_ROLES.map((r) => [r.key, r.label]))
 /**
  * 詞／曲／編／監 config table admin: canonical credit people, their
  * aliases, optional link to the artists table, and merging duplicate
- * spellings into one person. Song links (song_credits) are maintained
- * by the DB trigger from songs.* text, and by merge here.
+ * spellings into one person. Song links (song_credits) and the
+ * songs.* text columns are kept in sync both ways (DB triggers in
+ * credit-config-sync.sql, plus explicit text rewrite here).
  */
 export default function CreditConfig({
   supabase, artists,
@@ -112,6 +113,36 @@ export default function CreditConfig({
   }, [people, query, aliasesByPerson, statsByPerson]);
 
   function fail(msg: string) { setError(msg); setMessage(null); }
+
+  /** Rewrite songs.composer/lyricist/arranger/producer from config links
+   *  (canonical names) for the given songs, so text columns never go
+   *  stale after rename/merge/delete. Updating text re-fires the DB
+   *  trigger, which rebuilds the same links. */
+  async function syncSongTextColumns(songIds: number[]) {
+    const ids = [...new Set(songIds)];
+    if (!ids.length) return;
+    const [peopleRes, linksRes] = await Promise.all([
+      supabase.from("credit_people").select("id, name"),
+      supabase.from("song_credits").select("song_id, person_id, role, sort_order").in("song_id", ids),
+    ]);
+    if (peopleRes.error) throw new Error(`同步歌曲文字欄失敗：${peopleRes.error.message}`);
+    if (linksRes.error) throw new Error(`同步歌曲文字欄失敗：${linksRes.error.message}`);
+    const nameById = new Map((peopleRes.data ?? []).map((x: any) => [x.id, x.name]));
+    for (const songId of ids) {
+      const values: Record<string, string | null> = {};
+      for (const { key } of CREDIT_ROLES) {
+        const names = (linksRes.data ?? [])
+          .filter((l: any) => l.song_id === songId && l.role === key)
+          .sort((a: any, b: any) => a.sort_order - b.sort_order || a.person_id - b.person_id)
+          .map((l: any) => nameById.get(l.person_id)).filter(Boolean);
+        values[key] = names.length ? [...new Set(names)].join(" / ") : null;
+      }
+      const { error: err } = await supabase.from("songs").update(values).eq("id", songId);
+      if (err && !/composer|lyricist|arranger|producer|column|schema cache/i.test(err.message)) {
+        throw new Error(`同步歌曲 #${songId} 文字欄失敗：${err.message}`);
+      }
+    }
+  }
 
   function selectPerson(p: CreditPerson) {
     setPersonId(p.id);
@@ -220,8 +251,9 @@ export default function CreditConfig({
         .eq("id", person.id);
       if (err) { fail(`儲存幕後人失敗：${err.message}`); return; }
       await syncAliases(person.id, parseAliases(aliasesText, trimmed));
+      await syncSongTextColumns(links.filter((l) => l.person_id === person.id).map((l) => l.song_id));
       await load();
-      setMessage(`已儲存「${trimmed}」。幕後統計會用呢個名同別名歸一計算；歌曲文字欄保留原文做 fallback。`);
+      setMessage(`已儲存「${trimmed}」。幕後統計同歌曲文字欄已同步 canonical 名。`);
     } catch (err) {
       fail(err instanceof Error ? err.message : "儲存失敗，請再試。");
     } finally { setBusy(false); }
@@ -234,13 +266,19 @@ export default function CreditConfig({
       `刪除幕後人「${person.name}」？佢嘅別名同 ${songCount} 首歌嘅 config 連結會一併刪除；` +
       "歌曲文字欄唔受影響，之後儲存嗰啲歌會重新建立呢個人。")) return;
     setBusy(true); setError(null); setMessage(null);
-    const { error: err } = await supabase.from("credit_people")
-      .delete().eq("id", person.id);
-    setBusy(false);
-    if (err) { fail(`刪除失敗：${err.message}`); return; }
+    const affectedSongIds = links.filter((l) => l.person_id === person.id).map((l) => l.song_id);
+    try {
+      const { error: err } = await supabase.from("credit_people")
+        .delete().eq("id", person.id);
+      if (err) { fail(`刪除失敗：${err.message}`); return; }
+      await syncSongTextColumns(affectedSongIds);
+    } catch (err) {
+      fail(err instanceof Error ? err.message : "刪除失敗，請再試。");
+      return;
+    } finally { setBusy(false); }
     setPersonId(null);
     await load();
-    setMessage(`已刪除「${person.name}」。`);
+    setMessage(`已刪除「${person.name}」，歌曲文字欄已同步移除。`);
   }
 
   async function mergePerson() {
@@ -296,10 +334,11 @@ export default function CreditConfig({
       const { error: delErr } = await supabase.from("credit_people")
         .delete().eq("id", person.id);
       if (delErr) throw new Error(`刪除被合併幕後人失敗：${delErr.message}`);
+      await syncSongTextColumns(sourceLinks.map((l) => l.song_id));
       setPersonId(null);
       setMergeTargetId(null);
       await load();
-      setMessage(`已將「${person.name}」合併入「${target.name}」，幕後統計即時歸一。`);
+      setMessage(`已將「${person.name}」合併入「${target.name}」，幕後統計同歌曲文字欄即時歸一。`);
     } catch (err) {
       fail(err instanceof Error ? err.message : "合併失敗，請再試。");
     } finally { setBusy(false); }
@@ -322,7 +361,7 @@ export default function CreditConfig({
             共 {people.length} 位幕後人、{aliases.length} 個別名、
             {links.length} 條歌曲連結（{new Set(links.map((l) => l.song_id)).size} 首歌）。
             統一姓名同別名之後，幕後統計會將唔同寫法合併到同一人；
-            歌曲編輯儲存文字欄時會自動同步連結，新名會自動建立。
+            歌曲編輯以 config 多選，文字欄同步 canonical 名；改名／合併／刪除亦會回寫文字欄。
           </p>
           {error && <p className="admin-error">{error}</p>}
           {message && <p className="admin-success">{message}</p>}
