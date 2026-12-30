@@ -50,6 +50,78 @@ function parseAuthLink(): { needsPassword: boolean; linkError: string | null } {
   };
 }
 
+type AdminTab = "weekly" | "allocation" | "songs" | "artists" | "schedule";
+type PanelKey =
+  | "pending"
+  | "submissions"
+  | "entry"
+  | "forum"
+  | "future"
+  | "pins"
+  | "songEditor"
+  | "songYear"
+  | "credits"
+  | "artistTypes"
+  | "artistEditor"
+  | "artistMapping"
+  | "years"
+  | "activeDates";
+
+const TAB_PANELS: Record<AdminTab, PanelKey[]> = {
+  weekly: ["pending", "submissions", "entry", "forum"],
+  allocation: ["future", "pins"],
+  songs: ["songEditor", "songYear", "credits"],
+  artists: ["artistTypes", "artistEditor", "artistMapping"],
+  schedule: ["years", "activeDates"],
+};
+
+function AdminAccordion({
+  id,
+  title,
+  subtitle,
+  badge,
+  badgeTone,
+  open,
+  onToggle,
+  children,
+}: {
+  id?: string;
+  title: string;
+  subtitle?: string;
+  badge?: string;
+  badgeTone?: "gold" | "green" | "rose";
+  open: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}) {
+  const badgeClass =
+    badgeTone === "green"
+      ? "badge badge-green"
+      : badgeTone === "rose"
+        ? "badge badge-rose"
+        : badgeTone === "gold"
+          ? "badge badge-gold"
+          : "badge";
+  return (
+    <section id={id} className={`admin-accordion${open ? " is-open" : ""}`}>
+      <button
+        type="button"
+        className="admin-accordion-head"
+        aria-expanded={open}
+        onClick={onToggle}
+      >
+        <span className="admin-accordion-title">{title}</span>
+        {badge && <span className={badgeClass}>{badge}</span>}
+        {subtitle && <span className="admin-accordion-sub">{subtitle}</span>}
+        <span className="admin-accordion-chevron" aria-hidden>▾</span>
+      </button>
+      <div className="admin-accordion-body" hidden={!open}>
+        {children}
+      </div>
+    </section>
+  );
+}
+
 export default function AdminClient({ section = "admin" }: { section?: "admin" | "settings" }) {
   const supabase = useMemo(() => getSupabase(), []);
   const [authLink] = useState(parseAuthLink);
@@ -101,28 +173,81 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
   const [addYearFrom, setAddYearFrom] = useState(`${now.getFullYear() + 1}-01-01`);
   const [addYearTo, setAddYearTo] = useState(`${now.getFullYear() + 1}-12-31`);
 
-  type AdminTab = "weekly" | "songs" | "artists" | "schedule";
-  const [activeTab, setActiveTab] = useState<AdminTab>("weekly");
+  const [activeTab, setActiveTab] = useState<AdminTab>(section === "settings" ? "schedule" : "weekly");
   const [pendingCount, setPendingCount] = useState<number>(0);
   const [chartListFilter, setChartListFilter] = useState<"all" | "missing" | "submitted" | "unallocated">("all");
+  const [activeDatesYear, setActiveDatesYear] = useState<number | "all">("all");
+  const [showCreateWeek, setShowCreateWeek] = useState(false);
+  const [openPanels, setOpenPanels] = useState<Record<PanelKey, boolean>>({
+    pending: true,
+    submissions: true,
+    entry: false,
+    forum: false,
+    future: true,
+    pins: false,
+    songEditor: true,
+    songYear: false,
+    credits: false,
+    artistTypes: true,
+    artistEditor: false,
+    artistMapping: false,
+    years: false,
+    activeDates: true,
+  });
+
+  const togglePanel = useCallback((key: PanelKey) => {
+    setOpenPanels((prev) => ({ ...prev, [key]: !prev[key] }));
+  }, []);
+
+  const jumpToPanel = useCallback((tab: AdminTab, panel: PanelKey, anchorId?: string) => {
+    setActiveTab(tab);
+    setOpenPanels((prev) => ({ ...prev, [panel]: true }));
+    if (anchorId) {
+      window.setTimeout(() => {
+        document.getElementById(anchorId)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 60);
+    }
+  }, []);
 
   useEffect(() => {
     function syncHash() {
       const h = window.location.hash;
-      if (h === "#admin-songs") setActiveTab("songs");
-      else if (h === "#admin-artists" || h === "#admin-artist-types") setActiveTab("artists");
-      else if (h === "#admin-active-dates" || h === "#admin-pins") setActiveTab("schedule");
-      else if (
-        h === "#admin-submissions" ||
-        h === "#admin-allocation" ||
-        h === "#admin-future-allocation" ||
-        h === "#admin-entry"
-      ) setActiveTab("weekly");
+      if (h === "#admin-songs") {
+        setActiveTab("songs");
+        setOpenPanels((p) => ({ ...p, songEditor: true }));
+      } else if (h === "#admin-credits") {
+        setActiveTab("songs");
+        setOpenPanels((p) => ({ ...p, credits: true }));
+      } else if (h === "#admin-artists") {
+        setActiveTab("artists");
+        setOpenPanels((p) => ({ ...p, artistEditor: true }));
+      } else if (h === "#admin-artist-types") {
+        setActiveTab("artists");
+        setOpenPanels((p) => ({ ...p, artistTypes: true }));
+      } else if (h === "#admin-active-dates") {
+        setActiveTab("schedule");
+        setOpenPanels((p) => ({ ...p, activeDates: true }));
+      } else if (h === "#admin-pins") {
+        setActiveTab(section === "settings" ? "schedule" : "allocation");
+        setOpenPanels((p) => ({ ...p, pins: true }));
+      } else if (h === "#admin-future-allocation") {
+        setActiveTab("allocation");
+        setOpenPanels((p) => ({ ...p, future: true }));
+      } else if (h === "#admin-entry") {
+        setActiveTab("weekly");
+        setOpenPanels((p) => ({ ...p, entry: true }));
+      } else if (h === "#admin-submissions" || h === "#admin-pending") {
+        setActiveTab("weekly");
+        setOpenPanels((p) => ({ ...p, pending: true, submissions: true }));
+      } else if (h === "#admin-allocation") {
+        setActiveTab("weekly");
+        setOpenPanels((p) => ({ ...p, submissions: true }));
+      }
     }
     syncHash();
     window.addEventListener("hashchange", syncHash);
     return () => window.removeEventListener("hashchange", syncHash);
-  }, []);
+  }, [section]);
 
   async function quickAssignArtistType(artistId: number, nextType: string) {
     if (!supabase) return;
@@ -950,11 +1075,61 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
 
   const openEntryEditorFor = (id: number) => {
     setChartId(id);
-    setActiveTab("weekly");
-    setTimeout(() => {
-      document.getElementById("admin-entry")?.scrollIntoView({ behavior: "smooth" });
-    }, 60);
+    jumpToPanel("weekly", "entry", "admin-entry");
   };
+
+  const chartYearOptions = [...new Set(charts.map((c) => c.year))].sort((a, b) => b - a);
+  const shownActiveDateCharts =
+    activeDatesYear === "all"
+      ? charts
+      : charts.filter((c) => c.year === activeDatesYear);
+
+  const visiblePanelsForTab = (tab: AdminTab): PanelKey[] => {
+    if (section === "settings") {
+      if (tab === "songs") return ["songYear", "credits"];
+      if (tab === "artists") return ["artistTypes", "artistMapping"];
+      if (tab === "schedule") return ["pins", "years", "activeDates"];
+    }
+    return TAB_PANELS[tab];
+  };
+  const currentTabPanels = visiblePanelsForTab(activeTab);
+  const allCurrentOpen = currentTabPanels.every((k) => openPanels[k]);
+  const anyCurrentOpen = currentTabPanels.some((k) => openPanels[k]);
+
+  const setCurrentTabPanelsOpen = (tab: AdminTab, nextOpen: boolean) => {
+    const keys = visiblePanelsForTab(tab);
+    setOpenPanels((prev) => {
+      const copy = { ...prev };
+      for (const k of keys) copy[k] = nextOpen;
+      return copy;
+    });
+  };
+
+  const sectionControls = (tab: AdminTab, label: string) => (
+    <div className="admin-section-bar">
+      <span className="muted" style={{ fontSize: "0.86rem" }}>
+        {label}・點擊各區塊標題即可展開或收起
+      </span>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          disabled={allCurrentOpen}
+          onClick={() => setCurrentTabPanelsOpen(tab, true)}
+        >
+          全部展開
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          disabled={!anyCurrentOpen}
+          onClick={() => setCurrentTabPanelsOpen(tab, false)}
+        >
+          全部收起
+        </button>
+      </div>
+    </div>
+  );
 
   return (
     <div>
@@ -986,20 +1161,24 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
       {/* Data Hygiene & Weekly Status Strip (Admin View) */}
       {section === "admin" && (
         <div className="hygiene-grid" aria-label="資料健康度與每週狀態">
-          <button type="button" className="hygiene-card" onClick={() => setActiveTab("weekly")}>
+          <button
+            type="button"
+            className="hygiene-card"
+            onClick={() => jumpToPanel("weekly", "submissions", "admin-submissions")}
+          >
             <span className="muted" style={{ fontSize: "0.8rem" }}>本週交榜進度</span>
             <span className="hygiene-card-num" style={{ color: missingCharts.length === 0 ? "var(--green)" : "var(--accent)" }}>
               {submittedIds.size} / {submittedIds.size + missingCharts.length} 榜
             </span>
             <span className="muted" style={{ fontSize: "0.8rem" }}>
-              {missingCharts.length > 0 ? `欠交 ${missingCharts.length} 榜 · 撳此查看` : "本週已齊集"}
+              {missingCharts.length > 0 ? `欠交 ${missingCharts.length} 榜 · 撳此展開` : "本週已齊集"}
             </span>
           </button>
 
           <button
             type="button"
             className={`hygiene-card${pendingCount > 0 ? " warn" : ""}`}
-            onClick={() => setActiveTab("weekly")}
+            onClick={() => jumpToPanel("weekly", "pending", "admin-pending-wrap")}
           >
             <span className="muted" style={{ fontSize: "0.8rem" }}>待審榜主提交</span>
             <span className="hygiene-card-num" style={{ color: pendingCount > 0 ? "var(--accent-2)" : "var(--green)" }}>
@@ -1013,7 +1192,7 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
           <button
             type="button"
             className={`hygiene-card${missingYearSongsCount > 0 ? " warn" : ""}`}
-            onClick={() => setActiveTab("songs")}
+            onClick={() => jumpToPanel("songs", missingYearSongsCount > 0 ? "songYear" : "songEditor")}
           >
             <span className="muted" style={{ fontSize: "0.8rem" }}>歌曲資料待補齊</span>
             <span className="hygiene-card-num">{missingYearSongsCount} 首缺年份</span>
@@ -1025,7 +1204,7 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
           <button
             type="button"
             className={`hygiene-card${unknownArtists.length > 0 ? " warn" : ""}`}
-            onClick={() => setActiveTab("artists")}
+            onClick={() => jumpToPanel("artists", "artistTypes", "admin-artist-types")}
           >
             <span className="muted" style={{ fontSize: "0.8rem" }}>未分類歌手</span>
             <span className="hygiene-card-num" style={{ color: unknownArtists.length > 0 ? "var(--accent)" : "var(--green)" }}>
@@ -1038,58 +1217,71 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
         </div>
       )}
 
-      {/* Workspace Tab Bar (Admin Mode) */}
-      {section === "admin" && (
-        <div className="tab-bar" role="tablist" aria-label="管理員工作區分頁">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "weekly"}
-            className={`tab-btn${activeTab === "weekly" ? " active" : ""}`}
-            onClick={() => setActiveTab("weekly")}
-          >
-            📥 每週入榜與審核
-            {pendingCount > 0 && <span className="tab-count alert">{pendingCount}</span>}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "songs"}
-            className={`tab-btn${activeTab === "songs" ? " active" : ""}`}
-            onClick={() => setActiveTab("songs")}
-          >
-            🎵 歌曲資料整理
-            <span className="tab-count">{songs.length}</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "artists"}
-            className={`tab-btn${activeTab === "artists" ? " active" : ""}`}
-            onClick={() => setActiveTab("artists")}
-          >
-            🎤 歌手與對應整理
-            {unknownArtists.length > 0 && <span className="tab-count">{unknownArtists.length}</span>}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "schedule"}
-            className={`tab-btn${activeTab === "schedule" ? " active" : ""}`}
-            onClick={() => setActiveTab("schedule")}
-          >
-            📅 榜單與年份管理
-            <span className="tab-count">{charts.length}</span>
-          </button>
+      {/* Workspace Tab Bar (Admin & Settings Modes) */}
+      <div className="tab-bar" role="tablist" aria-label={section === "settings" ? "設定分頁" : "管理員工作區分頁"}>
+        {section === "admin" && (
+          <>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "weekly"}
+              className={`tab-btn${activeTab === "weekly" ? " active" : ""}`}
+              onClick={() => setActiveTab("weekly")}
+            >
+              📥 每週交榜與入榜
+              {pendingCount > 0 && <span className="tab-count alert">{pendingCount}</span>}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "allocation"}
+              className={`tab-btn${activeTab === "allocation" ? " active" : ""}`}
+              onClick={() => setActiveTab("allocation")}
+            >
+              🗓️ 未來編排與 PIN
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "songs"}
+          className={`tab-btn${activeTab === "songs" ? " active" : ""}`}
+          onClick={() => setActiveTab("songs")}
+        >
+          🎵 歌曲與幕後
+          <span className="tab-count">{songs.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "artists"}
+          className={`tab-btn${activeTab === "artists" ? " active" : ""}`}
+          onClick={() => setActiveTab("artists")}
+        >
+          🎤 歌手管理
+          {unknownArtists.length > 0 && <span className="tab-count">{unknownArtists.length}</span>}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "schedule"}
+          className={`tab-btn${activeTab === "schedule" ? " active" : ""}`}
+          onClick={() => setActiveTab("schedule")}
+        >
+          ⚙️ 榜單與年份
+          <span className="tab-count">{charts.length}</span>
+        </button>
+        {section === "admin" && (
           <Link href={socialHref} className="tab-btn" style={{ textDecoration: "none" }}>
             📣 Social 出圖工作室 →
           </Link>
-        </div>
-      )}
+        )}
+      </div>
 
       {linkError && (
         <p className="admin-error">
-          邀請／重設連結有錯誤（{linkError}），如需重設密碼請重新寄邀請電郵。
+          邀請／重設連結有錯誤（{linkError}），如需重設密碼請先登出再於登入頁按「忘記密碼？」。
         </p>
       )}
       {error && <p className="admin-error">{error}</p>}
@@ -1112,50 +1304,72 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
       {/* ==================== TAB 1: WEEKLY OPERATIONS ==================== */}
       {section === "admin" && activeTab === "weekly" && (
         <>
-          <section className="admin-card" id="admin-allocation">
-            <div className="panel-head" style={{ marginBottom: 8 }}>
-              <div>
-                <h2 style={{ margin: 0 }}>選擇或建立週數</h2>
-                <p className="panel-sub">下方交榜情況同入榜編輯都會跟隨所選週數同步更新</p>
-              </div>
-            </div>
-            <div className="admin-row" style={{ marginBottom: 0 }}>
+          <section className="admin-card" id="admin-allocation" style={{ padding: "14px 18px" }}>
+            <div className="admin-row" style={{ marginBottom: showCreateWeek ? 10 : 0 }}>
               {weekSelector}
-              <label>
-                新週年份
-                <input type="number" style={{ width: 96 }} value={newYear} onChange={(e) => setNewYear(Number(e.target.value))} />
-              </label>
-              <label>
-                新週數
-                <input
-                  type="number" min={1} max={53} style={{ width: 84 }} value={newWeek}
-                  onChange={(e) => setNewWeek(Number(e.target.value))}
-                />
-              </label>
-              <button type="button" onClick={createOrSelectWeek} disabled={busy}>
-                ＋ 建立／揀呢週
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setShowCreateWeek((v) => !v)}
+              >
+                {showCreateWeek ? "收起建立新週 ▴" : "＋ 建立新週 ▾"}
               </button>
             </div>
+            {showCreateWeek && (
+              <div className="admin-row" style={{ marginBottom: 0, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
+                <label>
+                  新週年份
+                  <input type="number" style={{ width: 96 }} value={newYear} onChange={(e) => setNewYear(Number(e.target.value))} />
+                </label>
+                <label>
+                  新週數
+                  <input
+                    type="number" min={1} max={53} style={{ width: 84 }} value={newWeek}
+                    onChange={(e) => setNewWeek(Number(e.target.value))}
+                  />
+                </label>
+                <button type="button" onClick={createOrSelectWeek} disabled={busy}>
+                  ＋ 建立／揀呢週
+                </button>
+              </div>
+            )}
           </section>
 
+          {sectionControls("weekly", "每週交榜與入榜工具（4 個區塊）")}
+
           {supabase && (
-            <PendingSubmissions
-              supabase={supabase}
-              onCountChange={setPendingCount}
-              onApproved={async () => { await Promise.all([loadBase(), loadWeekCharts()]); }}
-            />
+            <AdminAccordion
+              id="admin-pending-wrap"
+              title="待審榜主提交"
+              badge={pendingCount > 0 ? `${pendingCount} 份待審` : "0 份"}
+              badgeTone={pendingCount > 0 ? "rose" : "green"}
+              subtitle="批核榜主透過 /submit 交上嘅每週名次"
+              open={openPanels.pending}
+              onToggle={() => togglePanel("pending")}
+            >
+              <PendingSubmissions
+                supabase={supabase}
+                onCountChange={(count) => {
+                  setPendingCount(count);
+                  if (count > 0) {
+                    setOpenPanels((p) => (p.pending ? p : { ...p, pending: true }));
+                  }
+                }}
+                onApproved={async () => { await Promise.all([loadBase(), loadWeekCharts()]); }}
+              />
+            </AdminAccordion>
           )}
 
-          <section className="admin-card" id="admin-submissions">
+          <AdminAccordion
+            id="admin-submissions"
+            title={`本週交榜情況${selectedWeek ? `（${selectedWeek.year} 年第 ${selectedWeek.week} 週）` : ""}`}
+            badge={`已交 ${submittedIds.size}／${submittedIds.size + missingCharts.length}`}
+            badgeTone={missingCharts.length === 0 ? "green" : "gold"}
+            subtitle={`待交 ${missingCharts.length} 榜 · 未分配 ${unallocatedCharts.length} 榜`}
+            open={openPanels.submissions}
+            onToggle={() => togglePanel("submissions")}
+          >
             <div className="panel-head" style={{ marginBottom: 10 }}>
-              <div>
-                <h2 style={{ margin: 0 }}>
-                  本週交榜情況{selectedWeek ? `（${selectedWeek.year} 年第 ${selectedWeek.week} 週）` : ""}
-                </h2>
-                <p className="panel-sub">
-                  已交 {submittedIds.size} 榜 · 已分配待交 {missingCharts.length} 榜 · 未分配 {unallocatedCharts.length} 榜
-                </p>
-              </div>
               <div className="option-pills">
                 <button type="button" className={`option-pill${chartListFilter === "all" ? " active" : ""}`} onClick={() => setChartListFilter("all")}>
                   全部（{chartsInWeekYear.length}）
@@ -1219,36 +1433,17 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
                 })}
               </ul>
             )}
-          </section>
+          </AdminAccordion>
 
-          {supabase && (
-            <FutureAllocationPlanner
-              supabase={supabase}
-              charts={charts}
-              weeks={weeks}
-              years={years}
-              defaultYear={
-                selectedWeek
-                  ? selectedWeek.week >= 52
-                    ? selectedWeek.year + 1
-                    : selectedWeek.year
-                  : now.getFullYear()
-              }
-              defaultWeek={
-                selectedWeek
-                  ? selectedWeek.week >= 52
-                    ? 1
-                    : selectedWeek.week + 1
-                  : 1
-              }
-              onSaved={async () => {
-                await Promise.all([loadBase(), loadWeekCharts()]);
-              }}
-            />
-          )}
-
-          <section className="admin-card" id="admin-entry">
-            <h2>入榜編輯{selectedWeek ? `（${selectedWeek.year} 年第 ${selectedWeek.week} 週）` : ""}</h2>
+          <AdminAccordion
+            id="admin-entry"
+            title={`入榜編輯${selectedWeek ? `（${selectedWeek.year} 年第 ${selectedWeek.week} 週）` : ""}`}
+            badge={chartId ? charts.find((c) => c.id === chartId)?.name : "未揀會員榜"}
+            badgeTone={chartId ? "gold" : undefined}
+            subtitle="手動填寫或修改單一會員榜 1–20 位名次"
+            open={openPanels.entry}
+            onToggle={() => togglePanel("entry")}
+          >
             <div className="admin-row">
               {weekSelector}
               <label>
@@ -1264,7 +1459,7 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
                 </select>
               </label>
               {chartsInWeekYear.length === 0 && effectiveWeekYear !== undefined && (
-                <span className="muted">{effectiveWeekYear} 年未有會員榜，去「榜單與年份管理」加入</span>
+                <span className="muted">{effectiveWeekYear} 年未有會員榜，去「榜單與年份」加入</span>
               )}
               <label>
                 預設推出年份篩選
@@ -1351,54 +1546,142 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
                 📣 出 Social Media 圖
               </Link>
             </div>
-          </section>
+          </AdminAccordion>
 
-          <ForumImport
-            supabase={supabase}
-            charts={charts}
-            artists={artists}
-            songs={songs}
-            defaultYear={selectedWeek?.year ?? now.getFullYear()}
-            defaultWeek={selectedWeek ? Math.min(53, selectedWeek.week + 1) : 1}
-            onImported={async () => { await Promise.all([loadBase(), loadWeekCharts()]); }}
-          />
+          <AdminAccordion
+            title="討論區整週匯入"
+            subtitle="貼上討論區文章或 URL 一次過解析匯入整週會員榜"
+            open={openPanels.forum}
+            onToggle={() => togglePanel("forum")}
+          >
+            <ForumImport
+              supabase={supabase}
+              charts={charts}
+              artists={artists}
+              songs={songs}
+              defaultYear={selectedWeek?.year ?? now.getFullYear()}
+              defaultWeek={selectedWeek ? Math.min(53, selectedWeek.week + 1) : 1}
+              onImported={async () => { await Promise.all([loadBase(), loadWeekCharts()]); }}
+            />
+          </AdminAccordion>
         </>
       )}
 
-      {/* ==================== TAB 2: SONGS DATA CLEANUP ==================== */}
-      {((section === "admin" && activeTab === "songs") || section === "settings") && supabase && (
+      {/* ==================== TAB 2: FUTURE ALLOCATION & PINS ==================== */}
+      {section === "admin" && activeTab === "allocation" && supabase && (
         <>
+          {sectionControls("allocation", "未來交榜編排與 PIN 碼管理（2 個區塊）")}
+
+          <AdminAccordion
+            title="編排將來交榜名單"
+            subtitle="一次過為未來多週分配輪流榜／常規榜名單"
+            open={openPanels.future}
+            onToggle={() => togglePanel("future")}
+          >
+            <FutureAllocationPlanner
+              supabase={supabase}
+              charts={charts}
+              weeks={weeks}
+              years={years}
+              defaultYear={
+                selectedWeek
+                  ? selectedWeek.week >= 52
+                    ? selectedWeek.year + 1
+                    : selectedWeek.year
+                  : now.getFullYear()
+              }
+              defaultWeek={
+                selectedWeek
+                  ? selectedWeek.week >= 52
+                    ? 1
+                    : selectedWeek.week + 1
+                  : 1
+              }
+              onSaved={async () => {
+                await Promise.all([loadBase(), loadWeekCharts()]);
+              }}
+            />
+          </AdminAccordion>
+
+          <AdminAccordion
+            title="交榜 PIN 碼管理"
+            badge={`${charts.length} 個榜`}
+            subtitle="設定各會員榜於 /submit 提交時使用嘅 6 位 PIN 碼"
+            open={openPanels.pins}
+            onToggle={() => togglePanel("pins")}
+          >
+            <ChartPinManager supabase={supabase} charts={charts} />
+          </AdminAccordion>
+        </>
+      )}
+
+      {/* ==================== TAB 3: SONGS & CREDITS ==================== */}
+      {activeTab === "songs" && supabase && (
+        <>
+          {sectionControls("songs", `歌曲與幕後工具（${section === "admin" ? "3" : "2"} 個區塊）`)}
+
           {section === "admin" && (
-            <SongArtistEditor
+            <AdminAccordion
+              title="歌曲資料編輯"
+              badge={`${songs.length} 首`}
+              subtitle="搜尋修改歌名、主唱／合唱、推出年份及詞曲編監"
+              open={openPanels.songEditor}
+              onToggle={() => togglePanel("songEditor")}
+            >
+              <SongArtistEditor
+                supabase={supabase}
+                artists={artists}
+                songs={songs}
+                onChanged={loadBase}
+                mode="songs"
+              />
+            </AdminAccordion>
+          )}
+
+          <AdminAccordion
+            title="歌曲推出年份批量整理"
+            badge={missingYearSongsCount > 0 ? `缺 ${missingYearSongsCount} 首` : "已齊備"}
+            badgeTone={missingYearSongsCount > 0 ? "gold" : "green"}
+            subtitle="快速篩選並批量補填歌曲推出年份／日期"
+            open={openPanels.songYear}
+            onToggle={() => togglePanel("songYear")}
+          >
+            <SongReleaseYear
               supabase={supabase}
               artists={artists}
               songs={songs}
+              years={years.map((y) => y.year)}
               onChanged={loadBase}
-              mode="songs"
             />
-          )}
-          <SongReleaseYear
-            supabase={supabase}
-            artists={artists}
-            songs={songs}
-            years={years.map((y) => y.year)}
-            onChanged={loadBase}
-          />
-          <CreditConfig supabase={supabase} artists={artists} />
+          </AdminAccordion>
+
+          <AdminAccordion
+            title="幕後詞曲編監設定"
+            badge={missingCreditsSongsCount > 0 ? `缺 ${missingCreditsSongsCount} 首` : "已齊備"}
+            badgeTone={missingCreditsSongsCount > 0 ? "gold" : "green"}
+            subtitle="統一幕後音樂人名稱、別名合併及詞曲編監同步"
+            open={openPanels.credits}
+            onToggle={() => togglePanel("credits")}
+          >
+            <CreditConfig supabase={supabase} artists={artists} />
+          </AdminAccordion>
         </>
       )}
 
-      {/* ==================== TAB 3: ARTISTS & MAPPING ==================== */}
-      {((section === "admin" && activeTab === "artists") || section === "settings") && (
+      {/* ==================== TAB 4: ARTISTS & MAPPING ==================== */}
+      {activeTab === "artists" && (
         <>
-          <section className="admin-card" id="admin-artist-types">
-            <div className="panel-head" style={{ marginBottom: 10 }}>
-              <div>
-                <h2 style={{ margin: 0 }}>歌手分類整理（未分類：{unknownArtists.length} 位）</h2>
-                <p className="panel-sub">喺未分類清單直接一撳指派男／女／組合／合作，或者用下拉改任何歌手分類。</p>
-              </div>
-            </div>
+          {sectionControls("artists", `歌手管理工具（${section === "admin" ? "3" : "2"} 個區塊）`)}
 
+          <AdminAccordion
+            id="admin-artist-types"
+            title="歌手分類整理"
+            badge={unknownArtists.length > 0 ? `未分類 ${unknownArtists.length} 位` : "已全部分類"}
+            badgeTone={unknownArtists.length > 0 ? "gold" : "green"}
+            subtitle="快速指派男歌手／女歌手／組合／合作"
+            open={openPanels.artistTypes}
+            onToggle={() => togglePanel("artistTypes")}
+          >
             {unknownArtists.length > 0 && (
               <ul className="admin-chart-list" style={{ maxHeight: 300, overflowY: "auto", marginBottom: 14 }}>
                 {unknownArtists.slice(0, 40).map((a) => (
@@ -1441,37 +1724,69 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
               </label>
               <button type="button" onClick={saveArtistType} disabled={busy || typeArtistId === null}>儲存分類</button>
             </div>
-          </section>
+          </AdminAccordion>
 
           {section === "admin" && supabase && (
-            <SongArtistEditor
-              supabase={supabase}
-              artists={artists}
-              songs={songs}
-              onChanged={loadBase}
-              mode="artists"
-            />
+            <AdminAccordion
+              title="歌手資料與出道年份編輯"
+              badge={`${artists.length} 位`}
+              subtitle="修改歌手名稱、分類、出道年份（生力軍計算依據）"
+              open={openPanels.artistEditor}
+              onToggle={() => togglePanel("artistEditor")}
+            >
+              <SongArtistEditor
+                supabase={supabase}
+                artists={artists}
+                songs={songs}
+                onChanged={loadBase}
+                mode="artists"
+              />
+            </AdminAccordion>
           )}
 
           {supabase && (
-            <ArtistMapping
-              supabase={supabase}
-              artists={artists}
-              songs={songs}
-              onChanged={loadBase}
-            />
+            <AdminAccordion
+              title="歌手歌曲對應與合併整理"
+              subtitle="檢查重複歌手名及修正歌曲主唱／合唱關聯"
+              open={openPanels.artistMapping}
+              onToggle={() => togglePanel("artistMapping")}
+            >
+              <ArtistMapping
+                supabase={supabase}
+                artists={artists}
+                songs={songs}
+                onChanged={loadBase}
+              />
+            </AdminAccordion>
           )}
         </>
       )}
 
-      {/* ==================== TAB 4: CHARTS & YEARS SCHEDULE ==================== */}
-      {((section === "admin" && activeTab === "schedule") || section === "settings") && (
+      {/* ==================== TAB 5: CHARTS & YEARS SCHEDULE ==================== */}
+      {activeTab === "schedule" && (
         <>
-          {supabase && <ChartPinManager supabase={supabase} charts={charts} />}
+          {sectionControls("schedule", `榜單與年份設定（${section === "settings" ? "3" : "2"} 個區塊）`)}
 
-          <section className="admin-card">
-            <h2>年份管理</h2>
-            <p className="muted">
+          {section === "settings" && supabase && (
+            <AdminAccordion
+              title="交榜 PIN 碼管理"
+              badge={`${charts.length} 個榜`}
+              subtitle="設定各會員榜於 /submit 提交時使用嘅 6 位 PIN 碼"
+              open={openPanels.pins}
+              onToggle={() => togglePanel("pins")}
+            >
+              <ChartPinManager supabase={supabase} charts={charts} />
+            </AdminAccordion>
+          )}
+
+          <AdminAccordion
+            title="年份管理"
+            badge={`${years.length} 個年份`}
+            subtitle={years.length ? years.map((y) => String(y.year)).join("、") : "未有年份"}
+            open={openPanels.years}
+            onToggle={() => togglePanel("years")}
+          >
+            <p className="muted" style={{ marginTop: 0 }}>
               已有年份：{years.length ? years.map((y) => y.label && y.label !== String(y.year) ? `${y.year}（${y.label}）` : String(y.year)).join("、") : "未有"}
             </p>
             <div className="admin-row" style={{ marginBottom: 0 }}>
@@ -1493,11 +1808,19 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
               </label>
               <button type="button" onClick={addYearRow} disabled={busy}>新增／更新年份</button>
             </div>
-          </section>
+          </AdminAccordion>
 
-          <section className="admin-card" id="admin-active-dates">
-            <h2>會員榜有效時間與新增榜單</h2>
-            <p className="muted">會員榜每年變更：同一榜名可以喺唔同年份各有一行，靠年份同生效期（form_active_date／to_active_date）區分。</p>
+          <AdminAccordion
+            id="admin-active-dates"
+            title="會員榜有效時間與新增榜單"
+            badge={`${charts.length} 個榜`}
+            subtitle="新增會員榜及調整各年度生效日期"
+            open={openPanels.activeDates}
+            onToggle={() => togglePanel("activeDates")}
+          >
+            <p className="muted" style={{ marginTop: 0 }}>
+              會員榜每年變更：同一榜名可以喺唔同年份各有一行，靠年份同生效期（form_active_date／to_active_date）區分。
+            </p>
             <div className="admin-row">
               <label>
                 新會員榜名稱
@@ -1532,11 +1855,33 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
               <button type="button" onClick={addChart} disabled={busy}>＋ 新增會員榜</button>
             </div>
 
-            {charts.length === 0 ? (
+            {chartYearOptions.length > 1 && (
+              <div className="option-pills" style={{ marginBottom: 10 }}>
+                <button
+                  type="button"
+                  className={`option-pill${activeDatesYear === "all" ? " active" : ""}`}
+                  onClick={() => setActiveDatesYear("all")}
+                >
+                  全部年份（{charts.length}）
+                </button>
+                {chartYearOptions.map((y) => (
+                  <button
+                    key={y}
+                    type="button"
+                    className={`option-pill${activeDatesYear === y ? " active" : ""}`}
+                    onClick={() => setActiveDatesYear(y)}
+                  >
+                    {y} 年（{charts.filter((c) => c.year === y).length}）
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {shownActiveDateCharts.length === 0 ? (
               <p className="muted">未有會員榜，先新增。</p>
             ) : (
               <ul className="admin-chart-list">
-                {charts.map((chart) => (
+                {shownActiveDateCharts.map((chart) => (
                   <li key={chart.id}>
                     <span>
                       <strong>{chart.name}</strong>
@@ -1578,7 +1923,7 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
                 ))}
               </ul>
             )}
-          </section>
+          </AdminAccordion>
         </>
       )}
     </div>
