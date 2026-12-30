@@ -16,18 +16,24 @@ export default async function SongDetailPage({ params }: { params: Promise<{ id:
   if (result.status === "error") {
     return <main><div className="notice"><p><strong>讀取失敗：</strong>{result.message}</p></div></main>;
   }
-  const { summary: s, history, latestCharts, latestYear, latestWeek } = result.detail;
+  const { summary: s, credits, history, latestCharts, latestYear, latestWeek } = result.detail;
+  const creditRows = [
+    { label: "作詞", names: credits.lyricist },
+    { label: "作曲", names: credits.composer },
+    { label: "編曲", names: credits.arranger },
+    { label: "監製", names: credits.producer },
+  ].filter((r) => r.names.length > 0);
   return (
     <main>
       <p><Link href="/songs">← 返回歌曲列表</Link></p>
       <h2>{s.title}</h2>
       <p>主唱：{s.artist} <span className="tag">{ARTIST_TYPE_LABEL[s.artistType]}</span></p>
       <p>合唱歌手：{s.collaborators ?? "—"}</p>
-      <p>
-        作詞：{s.lyricist ?? "—"}　作曲：{s.composer ?? "—"}　編曲：{s.arranger ?? "—"}　監製：{s.producer ?? "—"}
-      </p>
       <p className="muted">累計分全年計法：只計每週聯榜Top10週數分數（官方頒獎禮計法）；冠軍次數即聯榜冠軍週數。</p>
       <p>推出年份：{s.releaseYear ?? "—"}　派台日期：{s.releaseDate ?? "—"}　語言：{s.language ?? "—"}</p>
+      {creditRows.length > 0 && (
+        <p>幕後：{creditRows.map((r) => `${r.label} ${r.names.join(" / ")}`).join("　")}</p>
+      )}
       <div className="points-table">
         <div className="cell"><div className="pos">累計分</div><div className="pts">{s.cumulativePoints}</div></div>
         <div className="cell"><div className="pos">冠軍次數</div><div className="pts">{s.champions}</div></div>
