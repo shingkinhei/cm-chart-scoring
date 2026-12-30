@@ -27,7 +27,11 @@ function OwnerDetail({ o }: { o: OwnerStatsRow }) {
       <p className="muted">
         擁有 {o.chartCount} 個榜（{o.charts.map((c) => (
           <span key={c.id}><Link href={`/charts/${c.id}`}>{c.name}</Link>{" "}</span>
-        ))}），期間已交 {o.submittedWeeks} 週、欠交 {o.missingWeeks} 週，
+        ))}），期間已交 {o.submittedWeeks} 週
+        {o.fillInWeeks > 0 && (
+          <>（其中因有人欠交補上 <strong>{o.fillInWeeks}</strong> 週：{o.fillInWeekNumbers.map((w) => `W${w}`).join("、")}）</>
+        )}
+        、欠交 {o.missingWeeks} 週，
         交榜率 {pct(o.submissionRate)}，共 {o.entries} 個名次、
         {o.distinctSongs} 首歌、{o.distinctArtists} 位歌手；
         冠軍歌 {o.championSongs} 首、冠軍歌手 {o.championArtists} 位
@@ -238,18 +242,18 @@ async function StatsContent({ sp }: { sp: StatsSearchParams }) {
           <StatsSection id="owners" title="榜主分析"
             subtitle={result.selectedOwner
               ? result.selectedOwner.owner
-              : `全部 ${result.ownerRows.length} 位・常規 ${result.ownerRows.filter((o) => o.charts.some((c) => c.kind === "regular")).length}／輪流 ${result.ownerRows.filter((o) => o.charts.some((c) => c.kind === "rotating")).length}`}>
+              : `全部 ${result.ownerRows.length} 位・常規 ${result.ownerRows.filter((o) => o.charts.some((c) => c.kind === "regular")).length}／輪流 ${result.ownerRows.filter((o) => o.charts.some((c) => c.kind === "rotating")).length}${result.fillInSummary.totalFillInSlots > 0 ? `・因欠交補上 ${result.fillInSummary.totalFillInSlots} 人次` : ""}`}>
           <p className="muted">
             按榜主（未填榜主以榜名計）統計呢段期間交榜情況、口味同同聯榜嘅一致度：
             「冠軍入聯榜頭十」即佢榜冠軍歌嗰週喺聯榜排頭十嘅比率。
-            可分頁切換「常規榜」同「輪流榜」，或喺上面揀個別榜主睇詳情。
+            可分頁切換「常規榜」、「輪流榜」同「因欠交補上」，或喺上面揀個別榜主睇詳情。
           </p>
           {result.ownerRows.length === 0 ? (
             <div className="notice"><p>呢年暫時未有榜主資料。</p></div>
           ) : result.selectedOwner ? (
             <OwnerDetail o={result.selectedOwner} />
           ) : (
-            <OwnerStatsSection rows={result.ownerRows} />
+            <OwnerStatsSection rows={result.ownerRows} fillInSummary={result.fillInSummary} />
           )}
           </StatsSection>
         </>

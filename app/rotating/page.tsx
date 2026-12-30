@@ -6,11 +6,13 @@ export const dynamic = "force-dynamic";
 
 const STATUS_LABEL: Record<RotatingStatus, string> = {
   submitted: "已交",
+  "fill-in": "補上",
   missing: "欠交",
   "not-assigned": "未分配",
 };
 const STATUS_MARK: Record<RotatingStatus, string> = {
   submitted: "✓",
+  "fill-in": "★",
   missing: "✗",
   "not-assigned": "·",
 };
@@ -31,8 +33,8 @@ export default async function RotatingPage({
       <h2>輪流榜分配及交榜紀錄</h2>
       <p className="muted">
         每週邊啲輪流榜獲分配、已交定欠交，同每個輪流榜嘅交榜紀錄。
-        「已交」以交榜紀錄或已有入榜資料為準；獲分配但未交係「欠交」；
-        冇紀錄即嗰週「未分配」。
+        「已交」以交榜紀錄或已有入榜資料為準；「★ 補上」係按全年輪流次序推算、因當週有人欠交榜而順位補上嘅輪流榜；
+        獲分配但未交係「欠交」；冇紀錄即嗰週「未分配」。
       </p>
       <SubmissionTimetable />
       {result.status === "not-configured" && (
@@ -62,8 +64,11 @@ export default async function RotatingPage({
           <p>
             {result.year} 年：{result.totals.rotatingCharts} 個輪流榜、共{" "}
             {result.totals.weeks} 週；分配 {result.totals.assigned} 次，
-            已交 <span className="admin-submitted">{result.totals.submitted}</span> 次，
-            欠交 <span className="admin-missing">{result.totals.missing}</span> 次
+            已交 <span className="admin-submitted">{result.totals.submitted}</span> 次
+            {result.totals.fillIn > 0 && (
+              <>（其中因欠交補上 <span style={{ color: "var(--accent)", fontWeight: 700 }}>{result.totals.fillIn}</span> 次）</>
+            )}
+            ，欠交 <span className="admin-missing">{result.totals.missing}</span> 次
             {result.totals.assigned > 0 && (
               <>（交榜率 {Math.round((result.totals.submitted / result.totals.assigned) * 100)}%）</>
             )}。
@@ -106,7 +111,11 @@ export default async function RotatingPage({
                             <td
                               key={c.id}
                               className={`rotating-cell rotating-${s}`}
-                              title={`${c.name}：${STATUS_LABEL[s]}`}
+                              title={
+                                s === "fill-in"
+                                  ? `${c.name}：因當週有人欠交榜而補上`
+                                  : `${c.name}：${STATUS_LABEL[s]}`
+                              }
                             >
                               {STATUS_MARK[s]}<span className="hide-sm"> {STATUS_LABEL[s]}</span>
                             </td>
@@ -114,6 +123,9 @@ export default async function RotatingPage({
                         })}
                         <td className="num">
                           {row.submitted.length}／{row.assigned.length}
+                          {row.fillIns.length > 0 && (
+                            <span style={{ color: "var(--accent)" }}>（補 {row.fillIns.length}）</span>
+                          )}
                           {row.missing.length > 0 && (
                             <span className="admin-missing">（欠 {row.missing.length}）</span>
                           )}
@@ -123,7 +135,7 @@ export default async function RotatingPage({
                   </tbody>
                 </table>
               </div>
-              <p className="muted">✓ 已交　✗ 欠交　· 未分配</p>
+              <p className="muted">✓ 原定已交　★ 因欠交補上　✗ 欠交　· 未分配</p>
 
               <h2>各輪流榜交榜紀錄</h2>
               <div className="rotating-scroll">
@@ -134,6 +146,7 @@ export default async function RotatingPage({
                       <th className="hide-sm">榜主</th>
                       <th className="num">分配</th>
                       <th className="num">已交</th>
+                      <th className="num">因欠交補上</th>
                       <th className="num">欠交</th>
                       <th className="num">交榜率</th>
                       <th className="num hide-sm">最近交榜</th>
@@ -149,6 +162,13 @@ export default async function RotatingPage({
                         <td className="hide-sm muted">{h.chart.owner ?? "—"}</td>
                         <td className="num">{h.assignedCount}</td>
                         <td className="num admin-submitted">{h.submittedCount}</td>
+                        <td className="num">
+                          {h.fillInCount > 0 ? (
+                            <span className="fillin-chip">{h.fillInCount}</span>
+                          ) : (
+                            <span className="muted">0</span>
+                          )}
+                        </td>
                         <td className="num admin-missing">{h.missingCount}</td>
                         <td className="num">
                           {h.submissionRate === null
@@ -169,7 +189,9 @@ export default async function RotatingPage({
                   <summary className="stats-section-summary">
                     <span className="stats-section-title">{h.chart.name}</span>
                     <span className="stats-section-subtitle">
-                      分配 {h.assignedCount}・已交 {h.submittedCount}・欠交 {h.missingCount}
+                      分配 {h.assignedCount}・已交 {h.submittedCount}
+                      {h.fillInCount > 0 ? `（含補上 ${h.fillInCount}）` : ""}
+                      ・欠交 {h.missingCount}
                     </span>
                     <span className="stats-section-chevron" aria-hidden>▾</span>
                   </summary>
@@ -178,6 +200,12 @@ export default async function RotatingPage({
                       <strong>已交週數：</strong>
                       {h.submittedWeeks.length
                         ? h.submittedWeeks.map((w) => `第 ${w} 週`).join("、")
+                        : "未有"}
+                    </p>
+                    <p>
+                      <strong>因欠交補上週數：</strong>
+                      {h.fillInWeeks.length
+                        ? h.fillInWeeks.map((w) => `第 ${w} 週`).join("、")
                         : "未有"}
                     </p>
                     <p>

@@ -1,4 +1,11 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import {
+  inferRotatingFillIns,
+  type FillInChartRef,
+  type FillInWeekEvent,
+} from "./rotating-fillin";
+
+export type { FillInChartRef, FillInWeekEvent };
 
 export function getSupabase(): SupabaseClient | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -1186,12 +1193,26 @@ export type OwnerStatsRow = {
   chartCount: number;
   submittedWeeks: number; missingWeeks: number; expectedWeeks: number;
   submissionRate: number | null;
+  fillInWeeks: number;
+  fillInWeekNumbers: number[];
+  scheduledSubmittedWeeks: number;
   entries: number; distinctSongs: number; distinctArtists: number;
   championSongs: number; championArtists: number; championWeeks: number;
   topArtists: OwnerTopItem[]; topSongs: OwnerTopItem[];
   jointTop10Rate: number | null; jointChampionRate: number | null;
   jointTop10Count: number; jointChampionCount: number;
   championHistory: OwnerChampionEntry[];
+};
+
+export type FillInSummary = {
+  baseSlots: number;
+  targetTotalCharts: number;
+  queue: FillInChartRef[];
+  exactMatchWeeks: number;
+  totalActiveWeeks: number;
+  events: FillInWeekEvent[];
+  totalFillInSlots: number;
+  weeksWithFillIns: number;
 };
 
 export type CreditRole = "composer" | "lyricist" | "arranger" | "producer";
@@ -1581,10 +1602,56 @@ export async function getPeriodStats(params: {
       });
     }
   }
+  // Infer full-year rotating circular queue so quarter/range views still know
+  // the exact queue pointer at the start of the selected period.
+  const yearWeekIds = new Set(weeksInYear.map((w) => w.id));
+  const yearSubmittedEntryKeys = new Set<string>();
+  for (const e of entriesRes.rows) {
+    if (yearWeekIds.has(e.week_id)) {
+      yearSubmittedEntryKeys.add(`${e.week_id}:${e.chart_id}`);
+    }
+  }
+  const fullYearFillIn = inferRotatingFillIns({
+    weeksInYear,
+    chartsInYear,
+    weekCharts: weekChartsRes.rows as { week_id: number; chart_id: number; submitted: boolean }[],
+    submittedEntryKeys: yearSubmittedEntryKeys,
+  });
+  const periodFillInEvents = fullYearFillIn.events
+    .filter((ev) => includedWeekIds.has(ev.weekId) && ev.fillIns.length > 0)
+    .sort((a, b) => b.week - a.week);
+  const periodFillInWeeksByOwner = new Map<string, Set<number>>();
+  const periodFillInCountByOwner = new Map<string, number>();
+  for (const ev of periodFillInEvents) {
+    for (const fi of ev.fillIns) {
+      const set = periodFillInWeeksByOwner.get(fi.owner) ?? new Set<number>();
+      set.add(ev.week);
+      periodFillInWeeksByOwner.set(fi.owner, set);
+      periodFillInCountByOwner.set(fi.owner, (periodFillInCountByOwner.get(fi.owner) ?? 0) + 1);
+    }
+  }
+  const fillInSummary: FillInSummary = {
+    baseSlots: fullYearFillIn.baseSlots,
+    targetTotalCharts: fullYearFillIn.targetTotalCharts,
+    queue: fullYearFillIn.queue,
+    exactMatchWeeks: fullYearFillIn.exactMatchWeeks,
+    totalActiveWeeks: fullYearFillIn.totalActiveWeeks,
+    events: periodFillInEvents,
+    totalFillInSlots: periodFillInEvents.reduce((s, ev) => s + ev.fillIns.length, 0),
+    weeksWithFillIns: periodFillInEvents.length,
+  };
+
   const ownerRows: OwnerStatsRow[] = [...ownerAgg.values()].map((o) => {
     const submittedWeeks = o.submittedKeys.size;
     const missingWeeks = o.missingKeys.size;
     const expectedWeeks = submittedWeeks + missingWeeks;
+    const fillInWeekNumbers = [...(periodFillInWeeksByOwner.get(o.owner) ?? [])].sort((a, b) => a - b);
+    const fillInWeeks = periodFillInCountByOwner.get(o.owner) ?? 0;
+    const rotatingSubmittedWeeks = [...o.submittedKeys].filter((k) => {
+      const cid = Number(k.split(":")[1]);
+      return chartById.get(cid)?.kind === "rotating";
+    }).length;
+    const scheduledSubmittedWeeks = Math.max(0, rotatingSubmittedWeeks - fillInWeeks);
     const champs = o.championHistory
       .sort((x, y) => y.year - x.year || y.week - x.week);
     const jointTop10Count = champs.filter((c) => c.jointRank !== null && c.jointRank <= 10).length;
@@ -1595,6 +1662,9 @@ export async function getPeriodStats(params: {
       chartCount: o.charts.length,
       submittedWeeks, missingWeeks, expectedWeeks,
       submissionRate: expectedWeeks > 0 ? submittedWeeks / expectedWeeks : null,
+      fillInWeeks,
+      fillInWeekNumbers,
+      scheduledSubmittedWeeks,
       entries: o.entries, distinctSongs: o.songs.size, distinctArtists: o.artists.size,
       championSongs: o.championSongIds.size, championArtists: o.championArtistIds.size,
       championWeeks: champs.length,
@@ -1641,6 +1711,7 @@ export async function getPeriodStats(params: {
     weeksInYear, includedWeeks, charts: chartsInYear, chart,
     songRows, artistRows, creditRows, creditedSongCount,
     creditsAvailable: base.creditsAvailable, ownerRows, selectedOwner,
+    fillInSummary,
     totalPoints: songRows.reduce((s, r) => s + r.totalPoints, 0),
   };
 }
@@ -1734,7 +1805,7 @@ export async function getChartStats(chartId: number) {
 // but missing. Entries prove submission even if week_charts was never
 // marked (same rule as 榜主分析). No row and no entries = not assigned.
 
-export type RotatingStatus = "submitted" | "missing" | "not-assigned";
+export type RotatingStatus = "submitted" | "fill-in" | "missing" | "not-assigned";
 export type RotatingChartRef = {
   id: number; name: string; owner: string | null; active: boolean;
   formActiveDate: string | null; toActiveDate: string | null;
@@ -1744,14 +1815,15 @@ export type RotatingWeekRow = {
   startsOn: string | null;
   assigned: RotatingChartRef[];
   submitted: RotatingChartRef[];
+  fillIns: RotatingChartRef[];
   missing: RotatingChartRef[];
   /** status per rotating chart id, for the weekly matrix */
   statusByChart: Record<number, RotatingStatus>;
 };
 export type RotatingChartHistory = {
   chart: RotatingChartRef;
-  assignedWeeks: number[]; submittedWeeks: number[]; missingWeeks: number[];
-  assignedCount: number; submittedCount: number; missingCount: number;
+  assignedWeeks: number[]; submittedWeeks: number[]; fillInWeeks: number[]; missingWeeks: number[];
+  assignedCount: number; submittedCount: number; fillInCount: number; missingCount: number;
   submissionRate: number | null;
   lastSubmittedWeek: number | null;
 };
@@ -1770,7 +1842,7 @@ export async function getRotatingSchedule(yearParam?: number) {
     fetchAllRows<any>(supabase, (f, t) =>
       supabase.from("charts")
         .select("id, name, owner_name, kind, active, year, form_active_date, to_active_date")
-        .eq("kind", "rotating").range(f, t)),
+        .range(f, t)),
     fetchAllRows<any>(supabase, (f, t) =>
       supabase.from("week_charts").select("week_id, chart_id, submitted").range(f, t)),
     fetchAllRows<any>(supabase, (f, t) =>
@@ -1782,7 +1854,8 @@ export async function getRotatingSchedule(yearParam?: number) {
 
   const weeks = (weeksRes.rows as WeekRow[])
     .sort((a, b) => b.year - a.year || b.week - a.week);
-  const rotating = chartsRes.rows as ChartRow[];
+  const allCharts = chartsRes.rows as ChartRow[];
+  const rotating = allCharts.filter((c) => c.kind === "rotating");
   const years = [...new Set([
     ...yearRows.map((y) => y.year),
     ...weeks.map((w) => w.year),
@@ -1794,6 +1867,7 @@ export async function getRotatingSchedule(yearParam?: number) {
     ? yearParam : (weeks[0]?.year ?? years[0]);
   const weeksInYear = weeks.filter((w) => w.year === year)
     .sort((a, b) => a.week - b.week);
+  const allChartsInYear = allCharts.filter((c) => c.year === year);
   const chartsInYear = rotating.filter((c) => c.year === year)
     .sort((a, b) => a.name.localeCompare(b.name, "zh-Hant"));
   const chartIds = new Set(chartsInYear.map((c) => c.id));
@@ -1801,13 +1875,26 @@ export async function getRotatingSchedule(yearParam?: number) {
 
   const status = new Map<string, RotatingStatus>();
   const key = (weekId: number, chartId: number) => `${weekId}:${chartId}`;
+  const submittedEntryKeys = new Set<string>();
   for (const wc of weekChartsRes.rows as { week_id: number; chart_id: number; submitted: boolean }[]) {
     if (!weekById.has(wc.week_id) || !chartIds.has(wc.chart_id)) continue;
     status.set(key(wc.week_id, wc.chart_id), wc.submitted ? "submitted" : "missing");
   }
   for (const e of entriesRes.rows as { week_id: number; chart_id: number }[]) {
-    if (!weekById.has(e.week_id) || !chartIds.has(e.chart_id)) continue;
+    if (!weekById.has(e.week_id)) continue;
+    submittedEntryKeys.add(key(e.week_id, e.chart_id));
+    if (!chartIds.has(e.chart_id)) continue;
     status.set(key(e.week_id, e.chart_id), "submitted");
+  }
+
+  const fillInAnalysis = inferRotatingFillIns({
+    weeksInYear,
+    chartsInYear: allChartsInYear,
+    weekCharts: weekChartsRes.rows as { week_id: number; chart_id: number; submitted: boolean }[],
+    submittedEntryKeys,
+  });
+  for (const fk of fillInAnalysis.fillInKeys) {
+    if (status.get(fk) === "submitted") status.set(fk, "fill-in");
   }
 
   const ref = (c: ChartRow): RotatingChartRef => ({
@@ -1819,31 +1906,37 @@ export async function getRotatingSchedule(yearParam?: number) {
     const statusByChart: Record<number, RotatingStatus> = {};
     const assigned: RotatingChartRef[] = [];
     const submitted: RotatingChartRef[] = [];
+    const fillIns: RotatingChartRef[] = [];
     const missing: RotatingChartRef[] = [];
     for (const c of chartsInYear) {
       const s = status.get(key(w.id, c.id)) ?? "not-assigned";
       statusByChart[c.id] = s;
       if (s !== "not-assigned") assigned.push(ref(c));
-      if (s === "submitted") submitted.push(ref(c));
+      if (s === "submitted" || s === "fill-in") submitted.push(ref(c));
+      if (s === "fill-in") fillIns.push(ref(c));
       if (s === "missing") missing.push(ref(c));
     }
-    return { week: w.week, startsOn: (w as { starts_on?: string | null }).starts_on ?? null, assigned, submitted, missing, statusByChart };
+    return { week: w.week, startsOn: (w as { starts_on?: string | null }).starts_on ?? null, assigned, submitted, fillIns, missing, statusByChart };
   });
 
   const histories: RotatingChartHistory[] = chartsInYear.map((c) => {
     const assignedWeeks: number[] = [];
     const submittedWeeks: number[] = [];
+    const fillInWeeks: number[] = [];
     const missingWeeks: number[] = [];
     for (const w of weeksInYear) {
       const s = status.get(key(w.id, c.id));
       if (!s) continue;
       assignedWeeks.push(w.week);
-      (s === "submitted" ? submittedWeeks : missingWeeks).push(w.week);
+      if (s === "submitted" || s === "fill-in") submittedWeeks.push(w.week);
+      if (s === "fill-in") fillInWeeks.push(w.week);
+      if (s === "missing") missingWeeks.push(w.week);
     }
     return {
-      chart: ref(c), assignedWeeks, submittedWeeks, missingWeeks,
+      chart: ref(c), assignedWeeks, submittedWeeks, fillInWeeks, missingWeeks,
       assignedCount: assignedWeeks.length,
       submittedCount: submittedWeeks.length,
+      fillInCount: fillInWeeks.length,
       missingCount: missingWeeks.length,
       submissionRate: assignedWeeks.length
         ? submittedWeeks.length / assignedWeeks.length : null,
@@ -1863,6 +1956,7 @@ export async function getRotatingSchedule(yearParam?: number) {
       weeks: weeksInYear.length,
       assigned: histories.reduce((s, h) => s + h.assignedCount, 0),
       submitted: histories.reduce((s, h) => s + h.submittedCount, 0),
+      fillIn: histories.reduce((s, h) => s + h.fillInCount, 0),
       missing: histories.reduce((s, h) => s + h.missingCount, 0),
     },
   };

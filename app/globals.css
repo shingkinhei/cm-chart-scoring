@@ -1208,8 +1208,13 @@ tr.forum-new-song td { background: rgba(242, 107, 122, 0.08); }
 table.rotating-matrix th, table.rotating-matrix td { white-space: nowrap; }
 .rotating-cell { text-align: center; }
 .rotating-submitted { color: var(--green); }
+.rotating-fill-in { color: var(--accent); font-weight: 700; background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .rotating-missing { color: var(--accent-2); font-weight: 700; }
 .rotating-not-assigned { color: var(--muted); }
+.fillin-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent); white-space: nowrap; }
+.fillin-chip-miss { background: color-mix(in srgb, var(--accent-2) 12%, transparent); color: var(--accent-2); border-color: color-mix(in srgb, var(--accent-2) 30%, transparent); }
+.fillin-chip-muted { background: var(--surface-2); color: var(--muted); border-color: var(--border); font-weight: 500; }
+.fillin-queue { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 16px; }
 
 table.timetable td { vertical-align: top; }
 .timetable-week { white-space: nowrap; }
