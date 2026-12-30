@@ -12,11 +12,13 @@ import {
   WIDGET_META,
   cloneWidgets,
   createDefaultConfig,
+  type ArtistSocialCategory,
   type AspectKey,
   type BgPattern,
   type CardShape,
   type FontPresetKey,
   type PointsUnit,
+  type RookieSubCategory,
   type RowStyle,
   type SocialColors,
   type SocialDesignConfig,
@@ -30,6 +32,21 @@ export type { SocialItem };
 
 type ControlTab = "widgets" | "colors" | "fonts";
 type CopyFormat = "ig" | "forum" | "short";
+
+const ARTIST_CATEGORY_OPTIONS: { value: ArtistSocialCategory; label: string; titleLabel: string }[] = [
+  { value: "all", label: "全部歌手", titleLabel: "歌手積分" },
+  { value: "male", label: "男歌手", titleLabel: "男歌手積分" },
+  { value: "female", label: "女歌手", titleLabel: "女歌手積分" },
+  { value: "group", label: "組合", titleLabel: "組合積分" },
+  { value: "rookie", label: "新人（生力軍）", titleLabel: "新人（生力軍）積分" },
+];
+
+const ROOKIE_SUB_OPTIONS: { value: RookieSubCategory; label: string; titleLabel: string }[] = [
+  { value: "all", label: "全部新人", titleLabel: "新人（生力軍）積分" },
+  { value: "male", label: "男新人", titleLabel: "男新人（生力軍）積分" },
+  { value: "female", label: "女新人", titleLabel: "女新人（生力軍）積分" },
+  { value: "group", label: "組合新人", titleLabel: "組合新人（生力軍）積分" },
+];
 
 const STORAGE_KEY = "cm-chart-social-studio-v2";
 
@@ -58,6 +75,9 @@ export default function SocialStudio({
   week,
   period,
   quarter,
+  periodLabel = "",
+  initialArtistCategory = "all",
+  initialRookieSub = "all",
   years,
   weeks,
   items,
@@ -70,6 +90,9 @@ export default function SocialStudio({
   week?: number;
   period: "year" | "quarter";
   quarter: number;
+  periodLabel?: string;
+  initialArtistCategory?: ArtistSocialCategory;
+  initialRookieSub?: RookieSubCategory;
   years: number[];
   weeks: WeekRow[];
   items: SocialItem[];
@@ -83,6 +106,8 @@ export default function SocialStudio({
   const [config, setConfig] = useState<SocialDesignConfig>(() => createDefaultConfig());
   const [activeLayoutId, setActiveLayoutId] = useState<string>("podium_moto");
   const [controlTab, setControlTab] = useState<ControlTab>("widgets");
+  const [artistCategory, setArtistCategory] = useState<ArtistSocialCategory>(initialArtistCategory);
+  const [rookieSub, setRookieSub] = useState<RookieSubCategory>(initialRookieSub);
   const [title, setTitle] = useState(defaultTitle);
   const [subtitle, setSubtitle] = useState(defaultSubtitle);
   const [footer, setFooter] = useState("CM會員共和榜 · cmusichart.com");
@@ -147,10 +172,83 @@ export default function SocialStudio({
   }, [config.fontPreset]);
 
   useEffect(() => {
-    setTitle(defaultTitle);
-    setSubtitle(defaultSubtitle);
+    setArtistCategory(initialArtistCategory);
+    setRookieSub(initialRookieSub);
+  }, [initialArtistCategory, initialRookieSub, mode, year, period, quarter]);
+
+  const artistCategoryCounts = useMemo(() => {
+    if (mode !== "stats-artists") {
+      return { all: 0, male: 0, female: 0, group: 0, rookie: 0, rookieMale: 0, rookieFemale: 0, rookieGroup: 0 };
+    }
+    const rookies = year !== undefined ? items.filter((a) => a.debutYear === year) : [];
+    return {
+      all: items.length,
+      male: items.filter((a) => a.artistType === "male").length,
+      female: items.filter((a) => a.artistType === "female").length,
+      group: items.filter((a) => a.artistType === "group").length,
+      rookie: rookies.length,
+      rookieMale: rookies.filter((a) => a.artistType === "male").length,
+      rookieFemale: rookies.filter((a) => a.artistType === "female").length,
+      rookieGroup: rookies.filter((a) => a.artistType === "group").length,
+    };
+  }, [mode, items, year]);
+
+  const displayItems = useMemo(() => {
+    if (mode !== "stats-artists") return items;
+    let list = items;
+    if (artistCategory === "rookie") {
+      list = year !== undefined ? items.filter((a) => a.debutYear === year) : [];
+      if (rookieSub !== "all") {
+        list = list.filter((a) => a.artistType === rookieSub);
+      }
+    } else if (artistCategory !== "all") {
+      list = items.filter((a) => a.artistType === artistCategory);
+    }
+    return list.slice(0, 20).map((item, idx) => ({ ...item, rank: idx + 1 }));
+  }, [mode, items, artistCategory, rookieSub, year]);
+
+  const computedDefaultTitle = useMemo(() => {
+    if (mode !== "stats-artists") return defaultTitle;
+    const prefix = periodLabel || (year ? `${year} 年` : "歌手");
+    const catTitle =
+      artistCategory === "rookie"
+        ? (ROOKIE_SUB_OPTIONS.find((o) => o.value === rookieSub)?.titleLabel ?? "新人（生力軍）積分")
+        : (ARTIST_CATEGORY_OPTIONS.find((o) => o.value === artistCategory)?.titleLabel ?? "歌手積分");
+    const topCount = Math.min(10, Math.max(1, displayItems.length));
+    const topLabel = displayItems.length > 0 && displayItems.length < 10 ? `Top ${topCount}` : "Top 10";
+    return `${prefix} · ${catTitle} ${topLabel}`;
+  }, [mode, defaultTitle, periodLabel, year, artistCategory, rookieSub, displayItems.length]);
+
+  const computedDefaultSubtitle = useMemo(() => {
+    if (mode !== "stats-artists") return defaultSubtitle;
+    if (artistCategory === "rookie" && year !== undefined) {
+      return `${defaultSubtitle} · ${year} 年出道生力軍`;
+    }
+    return defaultSubtitle;
+  }, [mode, defaultSubtitle, artistCategory, year]);
+
+  useEffect(() => {
+    setTitle(computedDefaultTitle);
+    setSubtitle(computedDefaultSubtitle);
     setConfig((prev) => ({ ...prev, showMovement: mode === "weekly" }));
-  }, [defaultTitle, defaultSubtitle, mode]);
+  }, [computedDefaultTitle, computedDefaultSubtitle, mode]);
+
+  const syncCategoryUrl = useCallback((nextCat: ArtistSocialCategory, nextRookieSub: RookieSubCategory) => {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (nextCat === "all") {
+      url.searchParams.delete("artistCat");
+      url.searchParams.delete("rookieSub");
+    } else {
+      url.searchParams.set("artistCat", nextCat);
+      if (nextCat === "rookie" && nextRookieSub !== "all") {
+        url.searchParams.set("rookieSub", nextRookieSub);
+      } else {
+        url.searchParams.delete("rookieSub");
+      }
+    }
+    window.history.replaceState(null, "", url.pathname + url.search);
+  }, []);
 
   // Decode uploaded ObjectURLs into HTMLImageElement for Canvas drawing
   useEffect(() => {
@@ -185,6 +283,8 @@ export default function SocialStudio({
       week?: number;
       period?: "year" | "quarter";
       quarter?: number;
+      artistCat?: ArtistSocialCategory;
+      rookieSub?: RookieSubCategory;
     }) => {
       const p = new URLSearchParams();
       const m = next.mode ?? mode;
@@ -197,22 +297,28 @@ export default function SocialStudio({
       } else {
         p.set("period", next.period ?? period);
         p.set("quarter", String(next.quarter ?? quarter));
+        if (m === "stats-artists") {
+          const cat = next.artistCat ?? artistCategory;
+          const rSub = next.rookieSub ?? rookieSub;
+          if (cat !== "all") p.set("artistCat", cat);
+          if (cat === "rookie" && rSub !== "all") p.set("rookieSub", rSub);
+        }
       }
       router.push(`/social?${p.toString()}`);
     },
-    [router, mode, year, week, period, quarter],
+    [router, mode, year, week, period, quarter, artistCategory, rookieSub],
   );
 
-  const top10 = useMemo(() => items.slice(0, 10), [items]);
+  const top10 = useMemo(() => displayItems.slice(0, 10), [displayItems]);
   const climbers = useMemo(
     () =>
-      [...items]
+      [...displayItems]
         .filter((i) => typeof i.delta === "number" && i.delta > 0)
         .sort((a, b) => (b.delta ?? 0) - (a.delta ?? 0) || a.rank - b.rank)
         .slice(0, 5),
-    [items],
+    [displayItems],
   );
-  const newEntries = useMemo(() => items.filter((i) => i.isNew).slice(0, 5), [items]);
+  const newEntries = useMemo(() => displayItems.filter((i) => i.isNew).slice(0, 5), [displayItems]);
 
   // Render live Canvas whenever any setting, widget, color, font, or photo changes
   useEffect(() => {
@@ -225,15 +331,16 @@ export default function SocialStudio({
       title,
       subtitle,
       footer,
-      items,
+      items: displayItems,
       podiumImages,
     });
-  }, [config, mode, title, subtitle, footer, items, podiumImages, fontTick]);
+  }, [config, mode, title, subtitle, footer, displayItems, podiumImages, fontTick]);
 
   // Social Media Copy generator
   const generatedCopy = useMemo(() => {
     if (top10.length === 0) return "暫時未有資料可以生成文案。";
     const champ = top10[0];
+    const isArtistMode = mode === "stats-artists";
     const moveIcon = (item: SocialItem) => {
       if (mode !== "weekly") return "";
       if (item.isNew) return " [NEW]";
@@ -251,6 +358,9 @@ export default function SocialStudio({
         const rankEmoji = r.rank === 1 ? "👑 1." : `${String(r.rank).padStart(2, " ")}.`;
         const feat = r.collaborators ? ` feat. ${r.collaborators}` : "";
         const pts = config.showPoints ? `（${fmtPts(r.points)}分）` : "";
+        if (isArtistMode) {
+          return `${rankEmoji} ${r.title}${pts} · ${r.artist}`.trim();
+        }
         return `${rankEmoji} ${r.title} - ${r.artist}${feat}${moveIcon(r)} ${pts}`.trim();
       });
       const extra: string[] = [];
@@ -262,16 +372,22 @@ export default function SocialStudio({
       if (mode === "weekly" && newEntries.length > 0) {
         extra.push(`✨ 本週新上榜：${newEntries.slice(0, 3).map((n) => `#${n.rank} ${n.title}`).join("、")}`);
       }
+      const champLine = isArtistMode
+        ? `🏆 榜首歌手：${champ.title}（${fmtPts(champ.points)}分 · ${champ.artist}）`
+        : `🏆 ${mode === "weekly" ? "本週焦點冠軍" : "榜首歌曲"}：${champ.title} - ${champ.artist}（${fmtPts(champ.points)}分${champ.champions > 0 ? `，共奪 ${champ.champions} 榜冠軍` : ""}）`;
+      const ctaLine = isArtistMode
+        ? "💬 你心水嘅年度／季度歌手係邊位？留言話我哋知！"
+        : "💬 你心水嘅今週冠軍係邊首？留言話我哋知！";
       return [
         `🎵【${title}】`,
         subtitle,
         "",
-        `🏆 本週焦點冠軍：${champ.title} - ${champ.artist}（${fmtPts(champ.points)}分${champ.champions > 0 ? `，共奪 ${champ.champions} 榜冠軍` : ""}）`,
+        champLine,
         "",
         ...lines,
         ...(extra.length ? ["", ...extra] : []),
         "",
-        "💬 你心水嘅今週冠軍係邊首？留言話我哋知！",
+        ctaLine,
         "#CM會員共和榜 #廣東歌 #香港樂壇 #樂壇榜單 #Cantopop",
       ].join("\n");
     }
@@ -280,9 +396,13 @@ export default function SocialStudio({
       const lines = top10.map((r) => {
         const feat = r.collaborators ? ` (feat. ${r.collaborators})` : "";
         const meta = config.showMeta
-          ? ` | ${r.chartCount}榜${r.champions > 0 ? ` (${r.champions}冠)` : ""}`
+          ? isArtistMode
+            ? ` | ${r.artist}`
+            : ` | ${r.chartCount}榜${r.champions > 0 ? ` (${r.champions}冠)` : ""}`
           : "";
-        return `${String(r.rank).padStart(2, "0")}. ${r.title} - ${r.artist}${feat}${moveIcon(r)} — ${fmtPts(r.points)}分${meta}`;
+        return isArtistMode
+          ? `${String(r.rank).padStart(2, "0")}. ${r.title} — ${fmtPts(r.points)}分${meta}`
+          : `${String(r.rank).padStart(2, "0")}. ${r.title} - ${r.artist}${feat}${moveIcon(r)} — ${fmtPts(r.points)}分${meta}`;
       });
       return [
         `[b]${title}[/b]`,
@@ -296,7 +416,11 @@ export default function SocialStudio({
 
     return [
       `📊 ${title}`,
-      ...top10.map((r) => `${r.rank}. ${r.title} - ${r.artist}${moveIcon(r)} (${fmtPts(r.points)})`),
+      ...top10.map((r) =>
+        isArtistMode
+          ? `${r.rank}. ${r.title} (${fmtPts(r.points)}分)`
+          : `${r.rank}. ${r.title} - ${r.artist}${moveIcon(r)} (${fmtPts(r.points)})`,
+      ),
       footer,
     ].join("\n");
   }, [top10, mode, copyFormat, title, subtitle, footer, config.showPoints, config.showMeta, climbers, newEntries]);
@@ -413,12 +537,20 @@ export default function SocialStudio({
     flash("已重設為預設「頒獎台賽道 (MotoGP 風)」範本。");
   }
 
+  function categorySlug(): string {
+    if (mode !== "stats-artists" || artistCategory === "all") return "";
+    if (artistCategory === "rookie" && rookieSub !== "all") return `-rookie-${rookieSub}`;
+    return `-${artistCategory}`;
+  }
+
   function downloadPng() {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const link = document.createElement("a");
     const slug =
-      mode === "weekly" && year && week ? `cm-chart-${year}-w${week}` : `cm-chart-${mode}-${year ?? "stats"}`;
+      mode === "weekly" && year && week
+        ? `cm-chart-${year}-w${week}`
+        : `cm-chart-${mode}${categorySlug()}-${year ?? "stats"}${period === "quarter" ? `-q${quarter}` : ""}`;
     link.download = `${slug}-${activeLayoutId}-${config.aspect.replace(":", "x")}.png`;
     link.href = canvas.toDataURL("image/png");
     link.click();
@@ -455,7 +587,7 @@ export default function SocialStudio({
     const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const csvRows = [
       headers.map(esc).join(","),
-      ...items.map((r) =>
+      ...displayItems.map((r) =>
         [
           r.rank,
           r.title,
@@ -476,7 +608,7 @@ export default function SocialStudio({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `cm-chart-${mode}-${year ?? "data"}${week ? `-w${week}` : ""}.csv`;
+    a.download = `cm-chart-${mode}${categorySlug()}-${year ?? "data"}${week ? `-w${week}` : period === "quarter" ? `-q${quarter}` : ""}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     flash("已匯出 CSV 報表！");
@@ -572,6 +704,82 @@ export default function SocialStudio({
                   </>
                 )}
               </div>
+
+              {mode === "stats-artists" && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  <div>
+                    <span className="field-label" style={{ marginBottom: 6 }}>歌手分類</span>
+                    <div className="option-pills" role="group" aria-label="歌手分類篩選">
+                      {ARTIST_CATEGORY_OPTIONS.map((opt) => {
+                        const cnt =
+                          opt.value === "all"
+                            ? artistCategoryCounts.all
+                            : opt.value === "male"
+                              ? artistCategoryCounts.male
+                              : opt.value === "female"
+                                ? artistCategoryCounts.female
+                                : opt.value === "group"
+                                  ? artistCategoryCounts.group
+                                  : artistCategoryCounts.rookie;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            className={`option-pill${artistCategory === opt.value ? " active" : ""}`}
+                            onClick={() => {
+                              setArtistCategory(opt.value);
+                              const nextSub: RookieSubCategory = opt.value === "rookie" ? rookieSub : "all";
+                              if (opt.value !== "rookie") setRookieSub("all");
+                              syncCategoryUrl(opt.value, nextSub);
+                            }}
+                          >
+                            {opt.label}（{cnt}）
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {artistCategory === "rookie" && (
+                    <div>
+                      <span className="field-label" style={{ marginBottom: 6 }}>
+                        {year ? `${year} 年生力軍細分` : "新人細分"}
+                      </span>
+                      <div className="option-pills" role="group" aria-label="新人細分篩選">
+                        {ROOKIE_SUB_OPTIONS.map((sub) => {
+                          const cnt =
+                            sub.value === "all"
+                              ? artistCategoryCounts.rookie
+                              : sub.value === "male"
+                                ? artistCategoryCounts.rookieMale
+                                : sub.value === "female"
+                                  ? artistCategoryCounts.rookieFemale
+                                  : artistCategoryCounts.rookieGroup;
+                          return (
+                            <button
+                              key={sub.value}
+                              type="button"
+                              className={`option-pill${rookieSub === sub.value ? " active" : ""}`}
+                              onClick={() => {
+                                setRookieSub(sub.value);
+                                syncCategoryUrl("rookie", sub.value);
+                              }}
+                            >
+                              {sub.label}（{cnt}）
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {displayItems.length === 0 && (
+                    <p className="muted" style={{ fontSize: "0.84rem", margin: 0 }}>
+                      呢個分類喺所選期間暫時未有上榜歌手（如「新人」為 0，可到管理員工作台 → 歌手管理補填出道年份）。
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           </section>
         )}
@@ -823,13 +1031,15 @@ export default function SocialStudio({
                   </span>
                   <div className="podium-photo-grid">
                     {([1, 2, 3] as const).map((rank) => {
-                      const item = items[rank - 1];
+                      const item = displayItems[rank - 1];
                       const hasImg = Boolean(podiumImageUrls[rank]);
                       return (
                         <div key={rank} className="podium-photo-slot">
                           <div className="podium-photo-label">
                             <strong>#{rank}</strong>{" "}
-                            <span className="muted">{item ? item.artist : "—"}</span>
+                            <span className="muted">
+                              {item ? (mode === "stats-artists" ? item.title : item.artist) : "—"}
+                            </span>
                           </div>
                           <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                             <label className="btn btn-secondary btn-sm" style={{ cursor: "pointer", flex: 1, justifyContent: "center" }}>

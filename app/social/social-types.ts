@@ -1,3 +1,6 @@
+export type ArtistSocialCategory = "all" | "male" | "female" | "group" | "rookie";
+export type RookieSubCategory = "all" | "male" | "female" | "group";
+
 export type SocialItem = {
   rank: number;
   title: string;
@@ -11,6 +14,8 @@ export type SocialItem = {
   isNew: boolean;
   isReentry: boolean;
   weeksOnChart: number;
+  artistType?: "male" | "female" | "group" | "mixed" | "unknown";
+  debutYear?: number | null;
 };
 
 export type AspectKey = "4:5" | "9:16" | "1:1" | "16:9";

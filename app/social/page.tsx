@@ -50,6 +50,8 @@ export default async function SocialPage({
     period?: string;
     quarter?: string;
     kind?: string;
+    artistCat?: string;
+    rookieSub?: string;
   }>;
 }) {
   const sp = await searchParams;
@@ -62,13 +64,26 @@ export default async function SocialPage({
         ? "stats-songs"
         : "weekly";
 
+  const initialArtistCategory: "all" | "male" | "female" | "group" | "rookie" =
+    sp.artistCat === "male" ||
+    sp.artistCat === "female" ||
+    sp.artistCat === "group" ||
+    sp.artistCat === "rookie"
+      ? sp.artistCat
+      : "all";
+  const initialRookieSub: "all" | "male" | "female" | "group" =
+    sp.rookieSub === "male" || sp.rookieSub === "female" || sp.rookieSub === "group"
+      ? sp.rookieSub
+      : "all";
+
   let items: SocialItem[] = [];
   let years: number[] = [];
   let weeks: WeekRow[] = [];
   let selectedYear: number | undefined = num(sp.year);
   let selectedWeek: number | undefined = num(sp.week);
-  let selectedPeriod: "year" | "quarter" = sp.period === "quarter" ? "quarter" : "year";
+  const selectedPeriod: "year" | "quarter" = sp.period === "quarter" ? "quarter" : "year";
   let selectedQuarter = num(sp.quarter) ?? 4;
+  let periodLabel = "";
   let headingLabel = "";
   let subLabel = "";
   let isDemo = false;
@@ -115,6 +130,7 @@ export default async function SocialPage({
       isDemo = true;
       items = DEMO_ITEMS;
       selectedYear = 2026;
+      periodLabel = "2026 年全年";
       headingLabel = "2026 年全年聯榜歌曲 Top 10";
       subLabel = "CM會員共和榜 · 官方年度累計計法（示範數據）";
     } else if (res.status === "error") {
@@ -124,8 +140,11 @@ export default async function SocialPage({
       weeks = res.weeks;
       selectedYear = res.year;
       selectedQuarter = res.quarter;
+      periodLabel = res.periodLabel;
       if (mode === "stats-artists") {
-        items = res.artistRows.slice(0, 20).map((a, idx) => ({
+        // Send full artist list with artistType & debutYear so client-side
+        // 男歌手 / 女歌手 / 組合 / 新人 filtering re-ranks accurately and instantly.
+        items = res.artistRows.map((a, idx) => ({
           rank: idx + 1,
           title: a.name,
           artist: `主唱 ${a.leadSongCount} 首 · 合唱 ${a.featuredSongCount} 首`,
@@ -138,6 +157,8 @@ export default async function SocialPage({
           isNew: false,
           isReentry: false,
           weeksOnChart: a.songCount,
+          artistType: a.artistType,
+          debutYear: a.debutYear,
         }));
         headingLabel = `${res.periodLabel} · 歌手積分 Top 10`;
         subLabel = `CM會員共和榜 · 涵蓋 ${res.includedWeeks.length} 週 · 主唱全分／合唱半分`;
@@ -193,6 +214,9 @@ export default async function SocialPage({
           week={selectedWeek}
           period={selectedPeriod}
           quarter={selectedQuarter}
+          periodLabel={periodLabel}
+          initialArtistCategory={initialArtistCategory}
+          initialRookieSub={initialRookieSub}
           years={years}
           weeks={weeks}
           items={items}
