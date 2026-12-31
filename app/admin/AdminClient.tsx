@@ -13,13 +13,14 @@ import PendingSubmissions from "./PendingSubmissions";
 import FutureAllocationPlanner from "./FutureAllocationPlanner";
 import ChartPinManager from "./ChartPinManager";
 import CreditConfig from "./CreditConfig";
+import AnnualRosterManager from "./AnnualRosterManager";
 
 const ADMIN_EMAIL = "shingkinhei@gmail.com";
 const MAX_ROWS = 20;
 
 type Week = { id: number; year: number; week: number; starts_on?: string | null };
 type Chart = {
-  id: number; name: string; kind: "regular" | "rotating"; active: boolean;
+  id: number; name: string; owner_name: string | null; kind: "regular" | "rotating"; active: boolean;
   year: number; form_active_date: string | null; to_active_date: string | null;
 };
 type YearRow = { year: number; starts_on: string | null; ends_on: string | null; label: string | null };
@@ -144,7 +145,6 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
   const [weeks, setWeeks] = useState<Week[]>([]);
   const [charts, setCharts] = useState<Chart[]>([]);
   const [years, setYears] = useState<YearRow[]>([]);
-  const [chartEdits, setChartEdits] = useState<Record<number, { year: number; form_active_date: string; to_active_date: string }>>({});
   const [artists, setArtists] = useState<Artist[]>([]);
   const [songs, setSongs] = useState<Song[]>([]);
   const [weekCharts, setWeekCharts] = useState<WeekChart[]>([]);
@@ -163,11 +163,6 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
   const now = new Date();
   const [newYear, setNewYear] = useState(now.getFullYear());
   const [newWeek, setNewWeek] = useState(1);
-  const [newChartName, setNewChartName] = useState("");
-  const [newChartKind, setNewChartKind] = useState<"regular" | "rotating">("regular");
-  const [newChartYear, setNewChartYear] = useState(now.getFullYear());
-  const [newChartFrom, setNewChartFrom] = useState(`${now.getFullYear()}-01-01`);
-  const [newChartTo, setNewChartTo] = useState(`${now.getFullYear()}-12-31`);
   const [addYear, setAddYear] = useState(now.getFullYear() + 1);
   const [addYearLabel, setAddYearLabel] = useState("");
   const [addYearFrom, setAddYearFrom] = useState(`${now.getFullYear() + 1}-01-01`);
@@ -176,7 +171,6 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
   const [activeTab, setActiveTab] = useState<AdminTab>(section === "settings" ? "schedule" : "weekly");
   const [pendingCount, setPendingCount] = useState<number>(0);
   const [chartListFilter, setChartListFilter] = useState<"all" | "missing" | "submitted" | "unallocated">("all");
-  const [activeDatesYear, setActiveDatesYear] = useState<number | "all">("all");
   const [showCreateWeek, setShowCreateWeek] = useState(false);
   const [openPanels, setOpenPanels] = useState<Record<PanelKey, boolean>>({
     pending: true,
@@ -290,7 +284,7 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
               .order("year", { ascending: false }).order("week", { ascending: false })
               .range(0, 9999)
           : res),
-      supabase.from("charts").select("id, name, kind, active, year, form_active_date, to_active_date")
+      supabase.from("charts").select("id, name, owner_name, kind, active, year, form_active_date, to_active_date")
         .order("year", { ascending: false }).order("name"),
       supabase.from("artists").select("id, name, artist_type, debut_year").order("name").range(0, 9999),
       // Credits columns may not exist until supabase/song-credits.sql runs.
@@ -314,11 +308,6 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
     const loadedCharts = (chartsRes.data ?? []) as Chart[];
     setCharts(loadedCharts);
     setYears((yearsRes.data ?? []) as YearRow[]);
-    setChartEdits(Object.fromEntries(loadedCharts.map((c) => [c.id, {
-      year: c.year,
-      form_active_date: c.form_active_date ?? "",
-      to_active_date: c.to_active_date ?? "",
-    }])));
     setArtists(
       ((artistsRes.data ?? []) as Artist[]).slice().sort((a, b) => compareEnThenStroke(a.name, b.name)),
     );
@@ -573,70 +562,6 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
     if (err) { setError(`新增年份失敗：${err.message}`); return; }
     await loadBase();
     setMessage(`已新增／更新 ${addYear} 年。`);
-  }
-
-  async function addChart() {
-    if (!supabase) return;
-    const name = newChartName.trim();
-    if (!name) {
-      setError("請輸入會員榜名稱。");
-      return;
-    }
-    if (!Number.isInteger(newChartYear)) { setError("會員榜年份唔正確。"); return; }
-    if (newChartFrom && newChartTo && newChartFrom > newChartTo) {
-      setError("生效開始日期唔可以遲過結束日期。"); return;
-    }
-    setBusy(true);
-    setError(null);
-    const yearErr = await ensureYear(newChartYear);
-    if (yearErr) {
-      setBusy(false);
-      setError(`建立年份失敗：${yearErr.message}`);
-      return;
-    }
-    const { data, error: err } = await supabase
-      .from("charts")
-      .insert({
-        name, kind: newChartKind, year: newChartYear,
-        form_active_date: newChartFrom || null,
-        to_active_date: newChartTo || null,
-      })
-      .select("id, name, kind, active, year, form_active_date, to_active_date")
-      .single();
-    setBusy(false);
-    if (err) {
-      setError(`新增會員榜失敗：${err.message}（同一年唔可以有同名榜）`);
-      return;
-    }
-    setNewChartName("");
-    await loadBase();
-    setChartId((data as Chart).id);
-    setMessage(`已新增 ${newChartYear} 年會員榜「${name}」。`);
-  }
-
-  async function saveChartActive(chart: Chart) {
-    if (!supabase) return;
-    const edit = chartEdits[chart.id];
-    if (!edit || !Number.isInteger(edit.year)) { setError("會員榜年份唔正確。"); return; }
-    if (edit.form_active_date && edit.to_active_date && edit.form_active_date > edit.to_active_date) {
-      setError("生效開始日期唔可以遲過結束日期。"); return;
-    }
-    setBusy(true); setError(null);
-    const yearErr = await ensureYear(edit.year);
-    if (yearErr) {
-      setBusy(false);
-      setError(`建立年份失敗：${yearErr.message}`);
-      return;
-    }
-    const { error: err } = await supabase.from("charts").update({
-      year: edit.year,
-      form_active_date: edit.form_active_date || null,
-      to_active_date: edit.to_active_date || null,
-    }).eq("id", chart.id);
-    setBusy(false);
-    if (err) { setError(`儲存會員榜年份／生效期失敗：${err.message}`); return; }
-    await loadBase();
-    setMessage(`已更新「${chart.name}」年份同生效期。`);
   }
 
   async function toggleSubmitted(chart: Chart, submitted: boolean) {
@@ -1077,12 +1002,6 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
     setChartId(id);
     jumpToPanel("weekly", "entry", "admin-entry");
   };
-
-  const chartYearOptions = [...new Set(charts.map((c) => c.year))].sort((a, b) => b - a);
-  const shownActiveDateCharts =
-    activeDatesYear === "all"
-      ? charts
-      : charts.filter((c) => c.year === activeDatesYear);
 
   const visiblePanelsForTab = (tab: AdminTab): PanelKey[] => {
     if (section === "settings") {
@@ -1812,116 +1731,20 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
 
           <AdminAccordion
             id="admin-active-dates"
-            title="會員榜有效時間與新增榜單"
-            badge={`${charts.length} 個榜`}
-            subtitle="新增會員榜及調整各年度生效日期"
+            title="年度榜主名單管理"
+            badge={`${charts.length} 個歷年榜`}
+            subtitle="跨年複製名單、新增榜主，直接修改榜名／榜主名／常規或輪流／停用／生效期"
             open={openPanels.activeDates}
             onToggle={() => togglePanel("activeDates")}
           >
-            <p className="muted" style={{ marginTop: 0 }}>
-              會員榜每年變更：同一榜名可以喺唔同年份各有一行，靠年份同生效期（form_active_date／to_active_date）區分。
-            </p>
-            <div className="admin-row">
-              <label>
-                新會員榜名稱
-                <input value={newChartName} onChange={(e) => setNewChartName(e.target.value)} placeholder="例如 SSN Chart" />
-              </label>
-              <label>
-                類別
-                <select
-                  value={newChartKind}
-                  onChange={(e) => setNewChartKind(e.target.value as "regular" | "rotating")}
-                >
-                  <option value="regular">常規榜</option>
-                  <option value="rotating">輪流榜</option>
-                </select>
-              </label>
-              <label>
-                年份
-                <input type="number" style={{ width: 96 }} value={newChartYear} onChange={(e) => {
-                  const y = Number(e.target.value);
-                  setNewChartYear(y);
-                  if (Number.isInteger(y)) { setNewChartFrom(`${y}-01-01`); setNewChartTo(`${y}-12-31`); }
-                }} />
-              </label>
-              <label>
-                生效由
-                <input type="date" value={newChartFrom} onChange={(e) => setNewChartFrom(e.target.value)} />
-              </label>
-              <label>
-                生效至
-                <input type="date" value={newChartTo} onChange={(e) => setNewChartTo(e.target.value)} />
-              </label>
-              <button type="button" onClick={addChart} disabled={busy}>＋ 新增會員榜</button>
-            </div>
-
-            {chartYearOptions.length > 1 && (
-              <div className="option-pills" style={{ marginBottom: 10 }}>
-                <button
-                  type="button"
-                  className={`option-pill${activeDatesYear === "all" ? " active" : ""}`}
-                  onClick={() => setActiveDatesYear("all")}
-                >
-                  全部年份（{charts.length}）
-                </button>
-                {chartYearOptions.map((y) => (
-                  <button
-                    key={y}
-                    type="button"
-                    className={`option-pill${activeDatesYear === y ? " active" : ""}`}
-                    onClick={() => setActiveDatesYear(y)}
-                  >
-                    {y} 年（{charts.filter((c) => c.year === y).length}）
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {shownActiveDateCharts.length === 0 ? (
-              <p className="muted">未有會員榜，先新增。</p>
-            ) : (
-              <ul className="admin-chart-list">
-                {shownActiveDateCharts.map((chart) => (
-                  <li key={chart.id}>
-                    <span>
-                      <strong>{chart.name}</strong>
-                      <span className="muted">
-                        {" "}（{chart.year} 年・{chart.kind === "rotating" ? "輪流榜" : "常規榜"}
-                        {chart.active ? "" : "・已停用"}）
-                      </span>
-                    </span>
-                    <span className="admin-row" style={{ margin: 0 }}>
-                      <label>年份
-                        <input type="number" style={{ width: 82 }}
-                          value={chartEdits[chart.id]?.year ?? chart.year}
-                          onChange={(e) => setChartEdits((prev) => ({
-                            ...prev,
-                            [chart.id]: { ...(prev[chart.id] ?? { year: chart.year, form_active_date: chart.form_active_date ?? "", to_active_date: chart.to_active_date ?? "" }), year: Number(e.target.value) },
-                          }))} />
-                      </label>
-                      <label>由
-                        <input type="date"
-                          value={chartEdits[chart.id]?.form_active_date ?? ""}
-                          onChange={(e) => setChartEdits((prev) => ({
-                            ...prev,
-                            [chart.id]: { ...(prev[chart.id] ?? { year: chart.year, form_active_date: "", to_active_date: chart.to_active_date ?? "" }), form_active_date: e.target.value },
-                          }))} />
-                      </label>
-                      <label>至
-                        <input type="date"
-                          value={chartEdits[chart.id]?.to_active_date ?? ""}
-                          onChange={(e) => setChartEdits((prev) => ({
-                            ...prev,
-                            [chart.id]: { ...(prev[chart.id] ?? { year: chart.year, form_active_date: chart.form_active_date ?? "", to_active_date: "" }), to_active_date: e.target.value },
-                          }))} />
-                      </label>
-                      <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => saveChartActive(chart)}>
-                        儲存
-                      </button>
-                    </span>
-                  </li>
-                ))}
-              </ul>
+            {supabase && (
+              <AnnualRosterManager
+                supabase={supabase}
+                charts={charts}
+                years={years}
+                defaultYear={selectedWeek?.year ?? years[0]?.year}
+                onChanged={loadBase}
+              />
             )}
           </AdminAccordion>
         </>
