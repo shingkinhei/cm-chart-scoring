@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { normalizeTitle, splitCollaborators } from "@/lib/supabase";
+import { mergeCollaboratorStrings, parseCompoundArtist } from "@/lib/artist-split";
 
 type Artist = { id: number; name: string; artist_type?: string | null; debut_year?: number | null };
 type Song = {
@@ -524,6 +525,25 @@ export default function SongArtistEditor({
                     list="song-artist-editor-artists" value={primaryName}
                     onChange={(e) => setPrimaryName(e.target.value)}
                   />
+                  {(() => {
+                    const split = parseCompoundArtist(primaryName);
+                    if (!split) return null;
+                    return (
+                      <button
+                        type="button"
+                        className="option-pill"
+                        style={{ marginTop: 4, fontSize: "0.75rem", padding: "3px 8px" }}
+                        onClick={() => {
+                          setPrimaryName(split.primary);
+                          setFeaturedText((prev) =>
+                            mergeCollaboratorStrings(prev, split.featured, split.primary),
+                          );
+                        }}
+                      >
+                        ✂️ 拆成主唱「{split.primary}」＋合唱「{split.featured.join(" / ")}」
+                      </button>
+                    );
+                  })()}
                 </label>
                 <label>合唱歌手（/ 分隔，可留空）
                   <input

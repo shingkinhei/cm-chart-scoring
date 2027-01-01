@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { mergeCollaboratorStrings, parseCompoundArtist } from "@/lib/artist-split";
 
 export type SubmitRow = {
   position: number;
@@ -23,7 +24,9 @@ export function validateRows(rows: SubmitRow[]): string | null {
   if (incomplete) return `第 ${incomplete.position} 位要同時填歌名同主唱歌手（合唱歌手可選）。`;
   const seen = new Set<string>();
   for (const row of filled) {
-    const key = `${normalizeName(row.title)}|${normalizeName(row.artist)}`;
+    const split = parseCompoundArtist(row.artist);
+    const effectiveArtist = split ? split.primary : row.artist;
+    const key = `${normalizeName(row.title)}|${normalizeName(effectiveArtist)}`;
     if (seen.has(key)) return `「${row.title}」喺呢個榜重複咗。`;
     seen.add(key);
     if (row.release_year !== null && (row.release_year < 1900 || row.release_year > 2100)) {
@@ -46,6 +49,8 @@ async function ensureArtist(supabase: SupabaseClient, name: string): Promise<num
 /**
  * Write one chart's week entries (admin RLS required): upserts
  * artists/songs, replaces chart_entries for week+chart, marks submitted.
+ * Automatically splits compound primary artist strings (e.g. "A / B", "A feat. B")
+ * into primary artist + collaborators so duplicate compound artist rows are avoided.
  */
 export async function applyChartEntries(
   supabase: SupabaseClient,
@@ -56,7 +61,13 @@ export async function applyChartEntries(
   const filled = rows.filter((r) => r.title && r.artist);
   const entries: { week_id: number; chart_id: number; song_id: number; position: number }[] = [];
   for (const row of filled) {
-    const artistId = await ensureArtist(supabase, row.artist);
+    const split = parseCompoundArtist(row.artist);
+    const primaryName = split ? split.primary : row.artist.trim();
+    const effectiveCollaborators = split
+      ? mergeCollaboratorStrings(row.collaborators, split.featured, primaryName)
+      : row.collaborators.trim();
+
+    const artistId = await ensureArtist(supabase, primaryName);
     const { data: songData, error: songErr } = await supabase
       .from("songs")
       .upsert(
@@ -64,7 +75,7 @@ export async function applyChartEntries(
           title: row.title,
           normalized_title: normalizeName(row.title),
           primary_artist_id: artistId,
-          collaborators: row.collaborators || null,
+          collaborators: effectiveCollaborators || null,
           ...(row.release_year ? { release_year: row.release_year } : {}),
         },
         { onConflict: "normalized_title,primary_artist_id" },
@@ -75,8 +86,8 @@ export async function applyChartEntries(
     const songId = (songData as { id: number }).id;
 
     const links = [{ song_id: songId, artist_id: artistId, role: "primary", share: 1 }];
-    for (const name of row.collaborators.split("/").map((s) => s.trim()).filter(Boolean)) {
-      if (normalizeName(name) === normalizeName(row.artist)) continue;
+    for (const name of effectiveCollaborators.split(/\s*(?:\/|／|、|,|，)\s*/).map((s) => s.trim()).filter(Boolean)) {
+      if (normalizeName(name) === normalizeName(primaryName)) continue;
       const featuredId = await ensureArtist(supabase, name);
       links.push({ song_id: songId, artist_id: featuredId, role: "featured", share: 1 });
     }

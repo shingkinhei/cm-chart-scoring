@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase";
 import { compareEnThenStroke } from "@/lib/sort";
+import { mergeCollaboratorStrings, parseCompoundArtist } from "@/lib/artist-split";
 import ForumImport from "./ForumImport";
 import ArtistMapping from "./ArtistMapping";
 import SongReleaseYear from "./SongReleaseYear";
@@ -702,12 +703,20 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
       return;
     }
     const filled = rows
-      .map((row, i) => ({
-        position: i + 1,
-        title: row.title.trim(),
-        artist: row.artist.trim(),
-        collaborators: row.collaborators.trim(),
-      }))
+      .map((row, i) => {
+        const rawArtist = row.artist.trim();
+        const split = parseCompoundArtist(rawArtist);
+        const primary = split ? split.primary : rawArtist;
+        const collaborators = split
+          ? mergeCollaboratorStrings(row.collaborators, split.featured, primary)
+          : row.collaborators.trim();
+        return {
+          position: i + 1,
+          title: row.title.trim(),
+          artist: primary,
+          collaborators,
+        };
+      })
       .filter((row) => row.title || row.artist || row.collaborators);
     const incomplete = filled.find((row) => !row.title || !row.artist);
     if (incomplete) {
@@ -729,20 +738,21 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
     setMessage(null);
     setSaved(false);
     try {
+      const ensureArtistRow = async (name: string): Promise<Artist> => {
+        const found = artists.find((a) => normalizeTitle(a.name) === normalizeTitle(name));
+        if (found) return found;
+        const { data, error: err } = await supabase
+          .from("artists")
+          .upsert({ name }, { onConflict: "name" })
+          .select("id, name")
+          .single();
+        if (err) throw new Error(`儲存歌手「${name}」失敗：${err.message}`);
+        return data as Artist;
+      };
+
       const entries: { week_id: number; chart_id: number; song_id: number; position: number }[] = [];
       for (const row of filled) {
-        let artist = artists.find(
-          (a) => normalizeTitle(a.name) === normalizeTitle(row.artist),
-        );
-        if (!artist) {
-          const { data, error: err } = await supabase
-            .from("artists")
-            .upsert({ name: row.artist }, { onConflict: "name" })
-            .select("id, name")
-            .single();
-          if (err) throw new Error(`儲存歌手「${row.artist}」失敗：${err.message}`);
-          artist = data as Artist;
-        }
+        const artist = await ensureArtistRow(row.artist);
 
         const normalized = normalizeTitle(row.title);
         const { data: songData, error: songErr } = await supabase
@@ -761,12 +771,16 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
         if (songErr) throw new Error(`儲存歌曲「${row.title}」失敗：${songErr.message}`);
         const songId = (songData as { id: number }).id;
 
+        const links = [{ song_id: songId, artist_id: artist.id, role: "primary", share: 1 }];
+        for (const featName of row.collaborators.split(/\s*(?:\/|／|、|,|，)\s*/).map((s) => s.trim()).filter(Boolean)) {
+          if (normalizeTitle(featName) === normalizeTitle(artist.name)) continue;
+          const featArtist = await ensureArtistRow(featName);
+          links.push({ song_id: songId, artist_id: featArtist.id, role: "featured", share: 1 });
+        }
+
         const { error: linkErr } = await supabase
           .from("song_artists")
-          .upsert(
-            { song_id: songId, artist_id: artist.id, role: "primary", share: 1 },
-            { onConflict: "song_id,artist_id", ignoreDuplicates: true },
-          );
+          .upsert(links, { onConflict: "song_id,artist_id", ignoreDuplicates: true });
         if (linkErr) throw new Error(`連結歌曲歌手失敗：${linkErr.message}`);
 
         entries.push({ week_id: weekId, chart_id: chartId, song_id: songId, position: row.position });
@@ -1460,6 +1474,48 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
             <p className="muted" style={{ fontSize: "0.86rem" }}>
               逐位填歌名、主唱歌手同合唱歌手（可選；頭 10 位計 12–3 分，11–20 位記錄但唔計分）。儲存會取代呢個榜今週嘅入榜。
             </p>
+            {(() => {
+              const compoundCount = rows.filter((r) => parseCompoundArtist(r.artist) !== null).length;
+              if (compoundCount === 0) return null;
+              return (
+                <div
+                  className="admin-row"
+                  style={{
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    padding: "8px 12px",
+                    borderRadius: 8,
+                    background: "var(--gold-dim)",
+                    border: "1px solid var(--gold)",
+                    marginBottom: 10,
+                  }}
+                >
+                  <span style={{ fontSize: "0.84rem" }}>
+                    ⚠️ 偵測到 <strong>{compoundCount}</strong> 位嘅「主唱歌手」包含合唱符號（如 <code>/</code> 或 <code>feat.</code>）；儲存時會自動拆開去「合唱歌手」欄，避免建立重複假歌手。
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      setRows((prev) =>
+                        prev.map((r) => {
+                          const split = parseCompoundArtist(r.artist);
+                          if (!split) return r;
+                          return {
+                            ...r,
+                            artist: split.primary,
+                            collaborators: mergeCollaboratorStrings(r.collaborators, split.featured, split.primary),
+                          };
+                        }),
+                      );
+                      setSaved(false);
+                    }}
+                  >
+                    ✂️ 立即拆開至「主唱＋合唱」
+                  </button>
+                </div>
+              );
+            })()}
             {rows.map((row, i) => (
               <datalist key={i} id={`song-titles-${i}`}>
                 {songsForYear(rowYear(row)).map((s) => (
@@ -1746,8 +1802,8 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
       {activeTab === "duplicates" && supabase && (
         <AdminAccordion
           id="admin-duplicates"
-          title="重複資料偵測與一鍵合併（歌曲・歌手・幕後）"
-          subtitle="自動掃描標點／空格／大小寫／合唱寫法差異，並支援手動揀選任意項目合併，保留全部入榜分數與幕後關聯"
+          title="重複資料合併與合唱歌手拆解（歌曲・歌手・幕後・拆解）"
+          subtitle="自動掃描重複歌曲／歌手／幕後並一鍵合併，同時支援將「A / B」「A feat. B」等複合合唱歌手拆回主唱＋合唱"
           open={openPanels.duplicates}
           onToggle={() => togglePanel("duplicates")}
         >

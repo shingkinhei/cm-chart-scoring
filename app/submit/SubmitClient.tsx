@@ -11,6 +11,7 @@ import {
   type SubmitRow,
 } from "@/lib/chart-submit";
 import { compareEnThenStroke } from "@/lib/sort";
+import { mergeCollaboratorStrings, parseCompoundArtist } from "@/lib/artist-split";
 
 const ADMIN_EMAIL = "shingkinhei@gmail.com";
 const MAX_ROWS = 20;
@@ -564,10 +565,13 @@ export default function SubmitClient({
           source: "candidate",
         };
       } else {
+        const split = parseCompoundArtist(artistPart);
+        const cleanPrimary = split ? split.primary : artistPart;
+        const cleanCollab = split ? split.featured.join(" / ") : "";
         next[idx] = {
           title: titlePart,
-          artist: artistPart,
-          collaborators: "",
+          artist: cleanPrimary,
+          collaborators: cleanCollab,
           year: year ? String(year) : "",
           songId: null,
           source: "custom",
@@ -624,17 +628,22 @@ export default function SubmitClient({
 
   function applyCustomSongToSlot() {
     const t = customTitle.trim();
-    const a = customArtist.trim();
-    if (!t || !a) {
+    const rawArtist = customArtist.trim();
+    if (!t || !rawArtist) {
       setError("自薦歌曲請填寫歌名同主唱歌手。");
       return;
     }
+    const split = parseCompoundArtist(rawArtist);
+    const cleanPrimary = split ? split.primary : rawArtist;
+    const cleanCollab = split
+      ? mergeCollaboratorStrings(customCollab, split.featured, cleanPrimary)
+      : customCollab.trim();
     const nextRows = rows.map((r, i) =>
       i === activeSlot
         ? {
             title: t,
-            artist: a,
-            collaborators: customCollab.trim(),
+            artist: cleanPrimary,
+            collaborators: cleanCollab,
             year: customYear.trim() || (year ? String(year) : ""),
             songId: null,
             source: "custom" as const,
@@ -1417,9 +1426,45 @@ export default function SubmitClient({
                       list="submit-artist-names"
                       value={customArtist}
                       onChange={(e) => setCustomArtist(e.target.value)}
-                      placeholder="輸入或點選歌手名"
+                      placeholder="輸入或點選歌手名（合唱歌手請填落下一欄）"
                     />
                   </label>
+                  {(() => {
+                    const split = parseCompoundArtist(customArtist);
+                    if (!split) return null;
+                    return (
+                      <div
+                        style={{
+                          padding: "8px 10px",
+                          borderRadius: 8,
+                          background: "var(--gold-dim)",
+                          border: "1px solid var(--gold)",
+                          fontSize: "0.8rem",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 6,
+                        }}
+                      >
+                        <span>
+                          ⚠️ 偵測到合唱寫法：主唱 <strong>{split.primary}</strong> ＋ 合唱{" "}
+                          <strong>{split.featured.join(" / ")}</strong>（加入時會自動分開填寫）
+                        </span>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          style={{ alignSelf: "flex-start" }}
+                          onClick={() => {
+                            setCustomArtist(split.primary);
+                            setCustomCollab((prev) =>
+                              mergeCollaboratorStrings(prev, split.featured, split.primary),
+                            );
+                          }}
+                        >
+                          ✂️ 立即拆開主唱＋合唱
+                        </button>
+                      </div>
+                    );
+                  })()}
                   <label className="field-label">
                     合唱歌手（可選）
                     <input
