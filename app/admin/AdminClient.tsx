@@ -282,25 +282,70 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
 
   const loadBase = useCallback(async () => {
     if (!supabase) return;
+    const sb = supabase;
+    async function fetchAll<T>(
+      queryPage: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>,
+    ): Promise<{ data: T[]; error: { message: string } | null }> {
+      const rows: T[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error: err } = await queryPage(from, from + 999);
+        if (err) return { data: rows, error: err };
+        const batch = (data ?? []) as T[];
+        rows.push(...batch);
+        if (batch.length < 1000) break;
+      }
+      return { data: rows, error: null };
+    }
+
     const [weeksRes, chartsRes, artistsRes, songsRes, yearsRes, entriesRes] = await Promise.all([
-      supabase.from("weeks").select("id, year, week, starts_on")
-        .order("year", { ascending: false }).order("week", { ascending: false })
-        .range(0, 9999)
-        .then(async (res) => res.error
-          ? supabase.from("weeks").select("id, year, week")
-              .order("year", { ascending: false }).order("week", { ascending: false })
-              .range(0, 9999)
-          : res),
-      supabase.from("charts").select("id, name, owner_name, kind, active, year, form_active_date, to_active_date")
-        .order("year", { ascending: false }).order("name"),
-      supabase.from("artists").select("id, name, artist_type, debut_year").order("name").range(0, 9999),
+      fetchAll<Week>((f, t) =>
+        sb.from("weeks").select("id, year, week, starts_on")
+          .order("year", { ascending: false }).order("week", { ascending: false }).order("id", { ascending: false })
+          .range(f, t),
+      ).then((res) => res.error
+        ? fetchAll<Week>((f, t) =>
+            sb.from("weeks").select("id, year, week")
+              .order("year", { ascending: false }).order("week", { ascending: false }).order("id", { ascending: false })
+              .range(f, t),
+          )
+        : res),
+      fetchAll<Chart>((f, t) =>
+        sb.from("charts").select("id, name, owner_name, kind, active, year, form_active_date, to_active_date")
+          .order("year", { ascending: false }).order("name").order("id")
+          .range(f, t),
+      ),
+      fetchAll<Artist>((f, t) =>
+        sb.from("artists").select("id, name, artist_type, debut_year")
+          .order("id")
+          .range(f, t),
+      ),
       // Credits columns may not exist until supabase/song-credits.sql runs.
-      supabase.from("songs").select("id, title, normalized_title, primary_artist_id, collaborators, release_date, release_year, composer, lyricist, arranger, producer").order("title").range(0, 9999)
-        .then(async (res) => res.error
-          ? supabase.from("songs").select("id, title, normalized_title, primary_artist_id, collaborators, release_date, release_year").order("title").range(0, 9999)
-          : res),
-      supabase.from("years").select("year, starts_on, ends_on, label").order("year", { ascending: false }),
-      supabase.from("chart_entries").select("song_id, week_id").range(0, 99999),
+      fetchAll<Song>((f, t) =>
+        sb.from("songs")
+          .select("id, title, normalized_title, primary_artist_id, collaborators, release_date, release_year, composer, lyricist, arranger, producer")
+          .order("id")
+          .range(f, t),
+      ).then((res) => res.error
+        ? fetchAll<Song>((f, t) =>
+            sb.from("songs")
+              .select("id, title, normalized_title, primary_artist_id, collaborators, release_date, release_year")
+              .order("id")
+              .range(f, t),
+          )
+        : res),
+      sb.from("years").select("year, starts_on, ends_on, label").order("year", { ascending: false }),
+      // weekly_ranking has 1 row per (week_id, song_id) instead of 1 per chart entry (~5x fewer pages).
+      fetchAll<{ song_id: number; week_id: number }>((f, t) =>
+        sb.from("weekly_ranking").select("song_id, week_id")
+          .order("week_id").order("song_id")
+          .range(f, t),
+      ).then((res) => res.error
+        ? fetchAll<{ song_id: number; week_id: number }>((f, t) =>
+            sb.from("chart_entries").select("song_id, week_id")
+              .order("week_id").order("song_id")
+              .range(f, t),
+          )
+        : res),
     ]);
     // A failure in one list must not blank the week selector: populate
     // whatever loaded (weeks first) and only then surface the error.
@@ -308,23 +353,23 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
     if (firstError) {
       setError(`讀取資料失敗：${firstError.message}`);
     }
-    const loadedWeeks = ((weeksRes.data ?? []) as Week[])
+    const loadedWeeks = weeksRes.data
       .slice()
       .sort((a, b) => b.year - a.year || b.week - a.week);
     setWeeks(loadedWeeks);
-    const loadedCharts = (chartsRes.data ?? []) as Chart[];
+    const loadedCharts = chartsRes.data;
     setCharts(loadedCharts);
     setYears((yearsRes.data ?? []) as YearRow[]);
     setArtists(
-      ((artistsRes.data ?? []) as Artist[]).slice().sort((a, b) => compareEnThenStroke(a.name, b.name)),
+      artistsRes.data.slice().sort((a, b) => compareEnThenStroke(a.name, b.name)),
     );
     setSongs(
-      ((songsRes.data ?? []) as Song[]).slice().sort((a, b) => compareEnThenStroke(a.title, b.title)),
+      songsRes.data.slice().sort((a, b) => compareEnThenStroke(a.title, b.title)),
     );
     if (!entriesRes.error) {
       const weekYear = new Map(loadedWeeks.map((w) => [w.id, w.year]));
       const bySong: Record<number, Set<number>> = {};
-      for (const e of (entriesRes.data ?? []) as { song_id: number; week_id: number }[]) {
+      for (const e of entriesRes.data) {
         const y = weekYear.get(e.week_id);
         if (y) (bySong[e.song_id] ??= new Set()).add(y);
       }
@@ -1619,7 +1664,7 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
           >
             {unknownArtists.length > 0 && (
               <ul className="admin-chart-list" style={{ maxHeight: 300, overflowY: "auto", marginBottom: 14 }}>
-                {unknownArtists.slice(0, 40).map((a) => (
+                {unknownArtists.map((a) => (
                   <li key={a.id}>
                     <span><strong>{a.name}</strong></span>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>

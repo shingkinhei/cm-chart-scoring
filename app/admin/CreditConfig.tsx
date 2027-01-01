@@ -9,7 +9,12 @@ import {
 
 type Artist = { id: number; name: string };
 
-const MAX_RESULTS = 50;
+const PAGE_SIZE_OPTIONS = [
+  { value: 30, label: "每頁 30" },
+  { value: 50, label: "每頁 50" },
+  { value: 100, label: "每頁 100" },
+  { value: 0, label: "顯示全部" },
+] as const;
 const ROLE_LABEL = Object.fromEntries(CREDIT_ROLES.map((r) => [r.key, r.label]));
 
 /**
@@ -34,6 +39,8 @@ export default function CreditConfig({
   const [links, setLinks] = useState<SongCreditLink[]>([]);
 
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(50);
   const [personId, setPersonId] = useState<number | null>(null);
   const [name, setName] = useState("");
   const [aliasesText, setAliasesText] = useState("");
@@ -121,13 +128,24 @@ export default function CreditConfig({
   async function syncSongTextColumns(songIds: number[]) {
     const ids = [...new Set(songIds)];
     if (!ids.length) return;
-    const [peopleRes, linksRes] = await Promise.all([
-      supabase.from("credit_people").select("id, name"),
-      supabase.from("song_credits").select("song_id, person_id, role, sort_order").in("song_id", ids),
-    ]);
-    if (peopleRes.error) throw new Error(`同步歌曲文字欄失敗：${peopleRes.error.message}`);
+    const allPeople: { id: number; name: string }[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error: pErr } = await supabase
+        .from("credit_people")
+        .select("id, name")
+        .order("id")
+        .range(from, from + 999);
+      if (pErr) throw new Error(`同步歌曲文字欄失敗：${pErr.message}`);
+      const batch = (data ?? []) as { id: number; name: string }[];
+      allPeople.push(...batch);
+      if (batch.length < 1000) break;
+    }
+    const linksRes = await supabase
+      .from("song_credits")
+      .select("song_id, person_id, role, sort_order")
+      .in("song_id", ids);
     if (linksRes.error) throw new Error(`同步歌曲文字欄失敗：${linksRes.error.message}`);
-    const nameById = new Map((peopleRes.data ?? []).map((x: any) => [x.id, x.name]));
+    const nameById = new Map(allPeople.map((x) => [x.id, x.name]));
     for (const songId of ids) {
       const values: Record<string, string | null> = {};
       for (const { key } of CREDIT_ROLES) {
@@ -380,48 +398,121 @@ export default function CreditConfig({
             </button>
           </div>
 
-          <div className="admin-row">
-            <label>搜尋幕後人／別名
-              <input value={query} placeholder="姓名或別名"
-                onChange={(e) => setQuery(e.target.value)} />
-            </label>
-            <span className="muted">
-              {query.trim()
-                ? `搵到 ${results.length} 位${results.length > MAX_RESULTS ? `（只顯示頭 ${MAX_RESULTS} 位，請收窄搜尋）` : ""}`
-                : `按歌曲數排序，顯示頭 ${Math.min(MAX_RESULTS, results.length)} 位`}
-            </span>
-          </div>
-          {results.length > 0 && (
-            <ul className="admin-chart-list">
-              {results.slice(0, MAX_RESULTS).map((p) => {
-                const s = statsByPerson.get(p.id);
-                const roleText = CREDIT_ROLES
-                  .filter(({ key }) => s?.roles[key])
-                  .map(({ key }) => `${ROLE_LABEL[key]} ${s!.roles[key]}`)
-                  .join("・");
-                return (
-                  <li key={p.id}>
-                    <span>
-                      {p.name}
-                      <span className="muted">
-                        （{s ? `${s.songs.size} 首歌${roleText ? `・${roleText}` : ""}` : "未有歌曲連結"}
-                        {(aliasesByPerson.get(p.id) ?? []).length
-                          ? `・別名 ${(aliasesByPerson.get(p.id) ?? []).map((a) => a.alias).join(" / ")}`
-                          : ""}
-                        {p.artist_id
-                          ? `・歌手 ${artistNameById.get(p.artist_id) ?? `#${p.artist_id}`}`
-                          : ""}）
-                      </span>
-                    </span>
-                    <button type="button" disabled={busy}
-                      onClick={() => selectPerson(p)}>
-                      {personId === p.id ? "編輯中" : "揀呢位"}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          {(() => {
+            const totalPages = pageSize > 0 ? Math.max(1, Math.ceil(results.length / pageSize)) : 1;
+            const safePage = Math.min(page, totalPages);
+            const startIdx = pageSize > 0 ? (safePage - 1) * pageSize : 0;
+            const paged = pageSize > 0 ? results.slice(startIdx, startIdx + pageSize) : results;
+            return (
+              <>
+                <div className="admin-row">
+                  <label>搜尋幕後人／別名
+                    <input value={query} placeholder="姓名或別名"
+                      onChange={(e) => { setQuery(e.target.value); setPage(1); }} />
+                  </label>
+                  <label>每頁顯示
+                    <select
+                      value={pageSize}
+                      onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}
+                    >
+                      {PAGE_SIZE_OPTIONS.map((o) => (
+                        <option key={o.value} value={o.value}>{o.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <span className="muted">
+                    {results.length === 0
+                      ? "搵唔到符合條件嘅幕後人"
+                      : pageSize > 0
+                        ? `共 ${results.length} 位，顯示第 ${startIdx + 1}–${Math.min(startIdx + pageSize, results.length)} 位（第 ${safePage} / ${totalPages} 頁）`
+                        : `顯示全部 ${results.length} 位`}
+                  </span>
+                </div>
+                {paged.length > 0 && (
+                  <>
+                    <ul className="admin-chart-list" style={{ maxHeight: 360, overflowY: "auto" }}>
+                      {paged.map((p) => {
+                        const s = statsByPerson.get(p.id);
+                        const roleText = CREDIT_ROLES
+                          .filter(({ key }) => s?.roles[key])
+                          .map(({ key }) => `${ROLE_LABEL[key]} ${s!.roles[key]}`)
+                          .join("・");
+                        return (
+                          <li key={p.id}>
+                            <span>
+                              {p.name}
+                              <span className="muted">
+                                （{s ? `${s.songs.size} 首歌${roleText ? `・${roleText}` : ""}` : "未有歌曲連結"}
+                                {(aliasesByPerson.get(p.id) ?? []).length
+                                  ? `・別名 ${(aliasesByPerson.get(p.id) ?? []).map((a) => a.alias).join(" / ")}`
+                                  : ""}
+                                {p.artist_id
+                                  ? `・歌手 ${artistNameById.get(p.artist_id) ?? `#${p.artist_id}`}`
+                                  : ""}）
+                              </span>
+                            </span>
+                            <button type="button" disabled={busy}
+                              onClick={() => selectPerson(p)}>
+                              {personId === p.id ? "編輯中" : "揀呢位"}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    {totalPages > 1 && (
+                      <div className="admin-row" style={{ marginTop: 8, marginBottom: 4, alignItems: "center", gap: 8 }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          disabled={safePage <= 1}
+                          onClick={() => setPage(1)}
+                        >
+                          « 首頁
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          disabled={safePage <= 1}
+                          onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        >
+                          ← 上一頁
+                        </button>
+                        <label style={{ flexDirection: "row", alignItems: "center", gap: 6, margin: 0 }}>
+                          <span className="muted">跳至</span>
+                          <select
+                            aria-label="幕後人頁數"
+                            value={safePage}
+                            onChange={(e) => setPage(Number(e.target.value))}
+                            style={{ width: "auto" }}
+                          >
+                            {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+                              <option key={p} value={p}>第 {p} / {totalPages} 頁</option>
+                            ))}
+                          </select>
+                        </label>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          disabled={safePage >= totalPages}
+                          onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                        >
+                          下一頁 →
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          disabled={safePage >= totalPages}
+                          onClick={() => setPage(totalPages)}
+                        >
+                          末頁 »
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </>
+            );
+          })()}
 
           {person && (
             <>

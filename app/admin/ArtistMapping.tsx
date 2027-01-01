@@ -32,10 +32,20 @@ export default function ArtistMapping({
   const [message, setMessage] = useState<string | null>(null);
 
   const loadLinks = useCallback(async () => {
-    const { data, error: err } = await supabase
-      .from("song_artists").select("song_id, artist_id, role");
-    if (err) { setError(`讀取歌手歌曲對應失敗：${err.message}`); return; }
-    setLinks((data ?? []) as LinkRow[]);
+    const rows: LinkRow[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error: err } = await supabase
+        .from("song_artists")
+        .select("song_id, artist_id, role")
+        .order("song_id")
+        .order("artist_id")
+        .range(from, from + 999);
+      if (err) { setError(`讀取歌手歌曲對應失敗：${err.message}`); return; }
+      const batch = (data ?? []) as LinkRow[];
+      rows.push(...batch);
+      if (batch.length < 1000) break;
+    }
+    setLinks(rows);
   }, [supabase]);
 
   useEffect(() => { void loadLinks(); }, [loadLinks]);

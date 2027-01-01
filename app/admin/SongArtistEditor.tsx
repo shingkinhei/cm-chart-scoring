@@ -30,7 +30,12 @@ const ARTIST_TYPES = [
   { value: "unknown", label: "未分類" },
 ] as const;
 
-const MAX_RESULTS = 30;
+const PAGE_SIZE_OPTIONS = [
+  { value: 30, label: "每頁 30" },
+  { value: 50, label: "每頁 50" },
+  { value: 100, label: "每頁 100" },
+  { value: 0, label: "顯示全部" },
+] as const;
 
 export default function SongArtistEditor({
   supabase, artists, songs, onChanged, mode = "all",
@@ -47,7 +52,10 @@ export default function SongArtistEditor({
 
   // ---- song editing ----
   const [songQuery, setSongQuery] = useState("");
-  const [songFilter, setSongFilter] = useState<"search" | "missing-year" | "missing-credits">("search");
+  const [songFilter, setSongFilter] = useState<"all" | "missing-year" | "missing-credits">("all");
+  const [songYearFilter, setSongYearFilter] = useState<string>("all");
+  const [songPage, setSongPage] = useState(1);
+  const [songPageSize, setSongPageSize] = useState<number>(50);
   const [songId, setSongId] = useState<number | null>(null);
   const [title, setTitle] = useState("");
   const [primaryName, setPrimaryName] = useState("");
@@ -59,7 +67,9 @@ export default function SongArtistEditor({
 
   // ---- artist editing ----
   const [artistQuery, setArtistQuery] = useState("");
-  const [artistFilter, setArtistFilter] = useState<"search" | "unknown" | "missing-debut">("search");
+  const [artistFilter, setArtistFilter] = useState<"all" | "unknown" | "missing-debut">("all");
+  const [artistPage, setArtistPage] = useState(1);
+  const [artistPageSize, setArtistPageSize] = useState<number>(50);
   const [artistId, setArtistId] = useState<number | null>(null);
   const [artistName, setArtistName] = useState("");
   const [artistType, setArtistType] = useState<string>("unknown");
@@ -69,6 +79,15 @@ export default function SongArtistEditor({
     () => new Map(artists.map((a) => [a.id, a.name])), [artists]);
   const song = songs.find((s) => s.id === songId) ?? null;
   const artist = artists.find((a) => a.id === artistId) ?? null;
+
+  const songYears = useMemo(() => {
+    const ys = new Set<number>();
+    for (const s of songs) {
+      const y = s.release_year ?? (s.release_date ? Number(s.release_date.slice(0, 4)) : null);
+      if (y && Number.isInteger(y)) ys.add(y);
+    }
+    return [...ys].sort((a, b) => b - a);
+  }, [songs]);
 
   const missingYearCount = useMemo(
     () => songs.filter((s) => !s.release_year && !s.release_date).length,
@@ -87,43 +106,64 @@ export default function SongArtistEditor({
     [artists],
   );
 
-  const songResults = useMemo(() => {
+  const filteredSongs = useMemo(() => {
     const needle = normalizeTitle(songQuery);
     let pool = songs;
     if (songFilter === "missing-year") {
-      pool = songs.filter((s) => !s.release_year && !s.release_date);
+      pool = pool.filter((s) => !s.release_year && !s.release_date);
     } else if (songFilter === "missing-credits") {
-      pool = songs.filter((s) => !s.composer && !s.lyricist && !s.arranger && !s.producer);
-    } else if (!needle) {
-      return [];
+      pool = pool.filter((s) => !s.composer && !s.lyricist && !s.arranger && !s.producer);
     }
-    const filtered = needle
-      ? pool.filter((s) =>
-          normalizeTitle(s.title).includes(needle) ||
-          normalizeTitle(artistNameById.get(s.primary_artist_id) ?? "").includes(needle) ||
-          normalizeTitle(s.collaborators ?? "").includes(needle) ||
-          CREDIT_FIELDS.some(({ key }) =>
-            normalizeTitle(s[key] ?? "").includes(needle)),
-        )
-      : pool;
-    return filtered.slice(0, MAX_RESULTS);
-  }, [songs, songQuery, songFilter, artistNameById]);
+    if (songYearFilter === "missing") {
+      pool = pool.filter((s) => !s.release_year && !s.release_date);
+    } else if (songYearFilter !== "all") {
+      const targetYear = Number(songYearFilter);
+      pool = pool.filter((s) => {
+        const y = s.release_year ?? (s.release_date ? Number(s.release_date.slice(0, 4)) : null);
+        return y === targetYear;
+      });
+    }
+    if (!needle) return pool;
+    return pool.filter((s) =>
+      normalizeTitle(s.title).includes(needle) ||
+      normalizeTitle(artistNameById.get(s.primary_artist_id) ?? "").includes(needle) ||
+      normalizeTitle(s.collaborators ?? "").includes(needle) ||
+      CREDIT_FIELDS.some(({ key }) =>
+        normalizeTitle(s[key] ?? "").includes(needle)),
+    );
+  }, [songs, songQuery, songFilter, songYearFilter, artistNameById]);
 
-  const artistResults = useMemo(() => {
+  const songTotalPages = songPageSize > 0
+    ? Math.max(1, Math.ceil(filteredSongs.length / songPageSize))
+    : 1;
+  const safeSongPage = Math.min(songPage, songTotalPages);
+  const songStartIdx = songPageSize > 0 ? (safeSongPage - 1) * songPageSize : 0;
+  const songResults = useMemo(
+    () => (songPageSize > 0 ? filteredSongs.slice(songStartIdx, songStartIdx + songPageSize) : filteredSongs),
+    [filteredSongs, songPageSize, songStartIdx],
+  );
+
+  const filteredArtists = useMemo(() => {
     const needle = normalizeTitle(artistQuery);
     let pool = artists;
     if (artistFilter === "unknown") {
-      pool = artists.filter((a) => !a.artist_type || a.artist_type === "unknown");
+      pool = pool.filter((a) => !a.artist_type || a.artist_type === "unknown");
     } else if (artistFilter === "missing-debut") {
-      pool = artists.filter((a) => !a.debut_year);
-    } else if (!needle) {
-      return [];
+      pool = pool.filter((a) => !a.debut_year);
     }
-    const filtered = needle
-      ? pool.filter((a) => normalizeTitle(a.name).includes(needle))
-      : pool;
-    return filtered.slice(0, MAX_RESULTS);
+    if (!needle) return pool;
+    return pool.filter((a) => normalizeTitle(a.name).includes(needle));
   }, [artists, artistQuery, artistFilter]);
+
+  const artistTotalPages = artistPageSize > 0
+    ? Math.max(1, Math.ceil(filteredArtists.length / artistPageSize))
+    : 1;
+  const safeArtistPage = Math.min(artistPage, artistTotalPages);
+  const artistStartIdx = artistPageSize > 0 ? (safeArtistPage - 1) * artistPageSize : 0;
+  const artistResults = useMemo(
+    () => (artistPageSize > 0 ? filteredArtists.slice(artistStartIdx, artistStartIdx + artistPageSize) : filteredArtists),
+    [filteredArtists, artistPageSize, artistStartIdx],
+  );
 
   function fail(msg: string) { setError(msg); setMessage(null); }
 
@@ -333,65 +373,140 @@ export default function SongArtistEditor({
           <div className="option-pills" style={{ marginBottom: 10 }}>
             <button
               type="button"
-              className={`option-pill${songFilter === "search" ? " active" : ""}`}
-              onClick={() => setSongFilter("search")}
+              className={`option-pill${songFilter === "all" ? " active" : ""}`}
+              onClick={() => { setSongFilter("all"); setSongPage(1); }}
             >
-              關鍵字搜尋（共 {songs.length} 首）
+              全部歌曲（共 {songs.length} 首）
             </button>
             <button
               type="button"
               className={`option-pill${songFilter === "missing-year" ? " active" : ""}`}
-              onClick={() => setSongFilter("missing-year")}
+              onClick={() => { setSongFilter("missing-year"); setSongPage(1); }}
             >
               缺推出年份（{missingYearCount}）
             </button>
             <button
               type="button"
               className={`option-pill${songFilter === "missing-credits" ? " active" : ""}`}
-              onClick={() => setSongFilter("missing-credits")}
+              onClick={() => { setSongFilter("missing-credits"); setSongPage(1); }}
             >
               缺幕後詞曲編監（{missingCreditsCount}）
             </button>
           </div>
 
           <div className="admin-row">
-            <label style={{ minWidth: 240 }}>
+            <label style={{ minWidth: 220 }}>
               搜尋歌曲
               <input
                 value={songQuery} placeholder="歌名、歌手或幕後姓名"
-                onChange={(e) => setSongQuery(e.target.value)}
+                onChange={(e) => { setSongQuery(e.target.value); setSongPage(1); }}
               />
             </label>
+            <label>
+              推出年份
+              <select
+                value={songYearFilter}
+                onChange={(e) => { setSongYearFilter(e.target.value); setSongPage(1); }}
+              >
+                <option value="all">全部年份</option>
+                {songYears.map((y) => <option key={y} value={String(y)}>{y} 年</option>)}
+                <option value="missing">未填年份</option>
+              </select>
+            </label>
+            <label>
+              每頁顯示
+              <select
+                value={songPageSize}
+                onChange={(e) => { setSongPageSize(Number(e.target.value)); setSongPage(1); }}
+              >
+                {PAGE_SIZE_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+            </label>
             <span className="muted">
-              {songFilter !== "search" || songQuery.trim()
-                ? `顯示 ${songResults.length} 首${songResults.length === MAX_RESULTS ? "（頭 30 首，可加關鍵字收窄）" : ""}`
-                : "請輸入關鍵字或按上方篩選缺漏歌曲"}
+              {filteredSongs.length === 0
+                ? "搵唔到符合條件嘅歌曲"
+                : songPageSize > 0
+                  ? `共 ${filteredSongs.length} 首，顯示第 ${songStartIdx + 1}–${Math.min(songStartIdx + songPageSize, filteredSongs.length)} 首（第 ${safeSongPage} / ${songTotalPages} 頁）`
+                  : `顯示全部 ${filteredSongs.length} 首`}
             </span>
           </div>
 
           {songResults.length > 0 && (
-            <ul className="admin-chart-list" style={{ maxHeight: 320, overflowY: "auto" }}>
-              {songResults.map((s) => (
-                <li key={s.id}>
-                  <span>
-                    <strong>{s.title}</strong>
-                    <span className="muted">
-                      {" "}（{artistNameById.get(s.primary_artist_id) ?? "—"}
-                      {s.collaborators ? ` feat. ${s.collaborators}` : ""}
-                      {s.release_year ? `・${s.release_year}` : "・未填年份"}）
+            <>
+              <ul className="admin-chart-list" style={{ maxHeight: 360, overflowY: "auto" }}>
+                {songResults.map((s) => (
+                  <li key={s.id}>
+                    <span>
+                      <strong>{s.title}</strong>
+                      <span className="muted">
+                        {" "}（{artistNameById.get(s.primary_artist_id) ?? "—"}
+                        {s.collaborators ? ` feat. ${s.collaborators}` : ""}
+                        {s.release_year ? `・${s.release_year}` : "・未填年份"}）
+                      </span>
                     </span>
-                  </span>
+                    <button
+                      type="button"
+                      className={songId === s.id ? "btn btn-sm" : "btn btn-secondary btn-sm"}
+                      disabled={busy}
+                      onClick={() => selectSong(s)}
+                    >
+                      {songId === s.id ? "編輯中" : "編輯"}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {songTotalPages > 1 && (
+                <div className="admin-row" style={{ marginTop: 8, marginBottom: 4, alignItems: "center", gap: 8 }}>
                   <button
                     type="button"
-                    className={songId === s.id ? "btn btn-sm" : "btn btn-secondary btn-sm"}
-                    disabled={busy}
-                    onClick={() => selectSong(s)}
+                    className="btn btn-secondary btn-sm"
+                    disabled={safeSongPage <= 1}
+                    onClick={() => setSongPage(1)}
                   >
-                    {songId === s.id ? "編輯中" : "編輯"}
+                    « 首頁
                   </button>
-                </li>
-              ))}
-            </ul>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={safeSongPage <= 1}
+                    onClick={() => setSongPage((p) => Math.max(1, p - 1))}
+                  >
+                    ← 上一頁
+                  </button>
+                  <label style={{ flexDirection: "row", alignItems: "center", gap: 6, margin: 0 }}>
+                    <span className="muted">跳至</span>
+                    <select
+                      aria-label="歌曲頁數"
+                      value={safeSongPage}
+                      onChange={(e) => setSongPage(Number(e.target.value))}
+                      style={{ width: "auto" }}
+                    >
+                      {Array.from({ length: songTotalPages }, (_, i) => i + 1).map((p) => (
+                        <option key={p} value={p}>第 {p} / {songTotalPages} 頁</option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={safeSongPage >= songTotalPages}
+                    onClick={() => setSongPage((p) => Math.min(songTotalPages, p + 1))}
+                  >
+                    下一頁 →
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={safeSongPage >= songTotalPages}
+                    onClick={() => setSongPage(songTotalPages)}
+                  >
+                    末頁 »
+                  </button>
+                </div>
+              )}
+            </>
           )}
 
           {song && (
@@ -468,22 +583,22 @@ export default function SongArtistEditor({
           <div className="option-pills" style={{ marginBottom: 10 }}>
             <button
               type="button"
-              className={`option-pill${artistFilter === "search" ? " active" : ""}`}
-              onClick={() => setArtistFilter("search")}
+              className={`option-pill${artistFilter === "all" ? " active" : ""}`}
+              onClick={() => { setArtistFilter("all"); setArtistPage(1); }}
             >
-              搜尋全部歌手（{artists.length}）
+              全部歌手（共 {artists.length} 位）
             </button>
             <button
               type="button"
               className={`option-pill${artistFilter === "unknown" ? " active" : ""}`}
-              onClick={() => setArtistFilter("unknown")}
+              onClick={() => { setArtistFilter("unknown"); setArtistPage(1); }}
             >
               只睇未分類歌手（{unknownArtistsCount}）
             </button>
             <button
               type="button"
               className={`option-pill${artistFilter === "missing-debut" ? " active" : ""}`}
-              onClick={() => setArtistFilter("missing-debut")}
+              onClick={() => { setArtistFilter("missing-debut"); setArtistPage(1); }}
             >
               缺出道年份（{missingDebutCount}）
             </button>
@@ -494,41 +609,105 @@ export default function SongArtistEditor({
               搜尋歌手
               <input
                 value={artistQuery} placeholder="歌手名"
-                onChange={(e) => setArtistQuery(e.target.value)}
+                onChange={(e) => { setArtistQuery(e.target.value); setArtistPage(1); }}
               />
             </label>
+            <label>
+              每頁顯示
+              <select
+                value={artistPageSize}
+                onChange={(e) => { setArtistPageSize(Number(e.target.value)); setArtistPage(1); }}
+              >
+                {PAGE_SIZE_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+            </label>
             <span className="muted">
-              {artistFilter !== "search" || artistQuery.trim()
-                ? `顯示 ${artistResults.length} 位${artistResults.length === MAX_RESULTS ? "（頭 30 位）" : ""}`
-                : "請輸入關鍵字或按上方篩選缺漏歌手"}
+              {filteredArtists.length === 0
+                ? "搵唔到符合條件嘅歌手"
+                : artistPageSize > 0
+                  ? `共 ${filteredArtists.length} 位，顯示第 ${artistStartIdx + 1}–${Math.min(artistStartIdx + artistPageSize, filteredArtists.length)} 位（第 ${safeArtistPage} / ${artistTotalPages} 頁）`
+                  : `顯示全部 ${filteredArtists.length} 位`}
             </span>
           </div>
 
           {artistResults.length > 0 && (
-            <ul className="admin-chart-list" style={{ maxHeight: 300, overflowY: "auto" }}>
-              {artistResults.map((a) => (
-                <li key={a.id}>
-                  <span>
-                    <strong>{a.name}</strong>
-                    {" "}
-                    <span className="tag">
-                      {ARTIST_TYPES.find((t) => t.value === (a.artist_type ?? "unknown"))?.label ?? "未分類"}
+            <>
+              <ul className="admin-chart-list" style={{ maxHeight: 340, overflowY: "auto" }}>
+                {artistResults.map((a) => (
+                  <li key={a.id}>
+                    <span>
+                      <strong>{a.name}</strong>
+                      {" "}
+                      <span className="tag">
+                        {ARTIST_TYPES.find((t) => t.value === (a.artist_type ?? "unknown"))?.label ?? "未分類"}
+                      </span>
+                      {a.debut_year && (
+                        <span className="tag" style={{ marginLeft: 4 }}>{a.debut_year} 出道</span>
+                      )}
                     </span>
-                    {a.debut_year && (
-                      <span className="tag" style={{ marginLeft: 4 }}>{a.debut_year} 出道</span>
-                    )}
-                  </span>
+                    <button
+                      type="button"
+                      className={artistId === a.id ? "btn btn-sm" : "btn btn-secondary btn-sm"}
+                      disabled={busy}
+                      onClick={() => selectArtist(a)}
+                    >
+                      {artistId === a.id ? "編輯中" : "編輯"}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {artistTotalPages > 1 && (
+                <div className="admin-row" style={{ marginTop: 8, marginBottom: 4, alignItems: "center", gap: 8 }}>
                   <button
                     type="button"
-                    className={artistId === a.id ? "btn btn-sm" : "btn btn-secondary btn-sm"}
-                    disabled={busy}
-                    onClick={() => selectArtist(a)}
+                    className="btn btn-secondary btn-sm"
+                    disabled={safeArtistPage <= 1}
+                    onClick={() => setArtistPage(1)}
                   >
-                    {artistId === a.id ? "編輯中" : "編輯"}
+                    « 首頁
                   </button>
-                </li>
-              ))}
-            </ul>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={safeArtistPage <= 1}
+                    onClick={() => setArtistPage((p) => Math.max(1, p - 1))}
+                  >
+                    ← 上一頁
+                  </button>
+                  <label style={{ flexDirection: "row", alignItems: "center", gap: 6, margin: 0 }}>
+                    <span className="muted">跳至</span>
+                    <select
+                      aria-label="歌手頁數"
+                      value={safeArtistPage}
+                      onChange={(e) => setArtistPage(Number(e.target.value))}
+                      style={{ width: "auto" }}
+                    >
+                      {Array.from({ length: artistTotalPages }, (_, i) => i + 1).map((p) => (
+                        <option key={p} value={p}>第 {p} / {artistTotalPages} 頁</option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={safeArtistPage >= artistTotalPages}
+                    onClick={() => setArtistPage((p) => Math.min(artistTotalPages, p + 1))}
+                  >
+                    下一頁 →
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={safeArtistPage >= artistTotalPages}
+                    onClick={() => setArtistPage(artistTotalPages)}
+                  >
+                    末頁 »
+                  </button>
+                </div>
+              )}
+            </>
           )}
 
           {artist && (
