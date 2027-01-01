@@ -14,6 +14,7 @@ import FutureAllocationPlanner from "./FutureAllocationPlanner";
 import ChartPinManager from "./ChartPinManager";
 import CreditConfig from "./CreditConfig";
 import AnnualRosterManager from "./AnnualRosterManager";
+import DuplicateMerger from "./DuplicateMerger";
 
 const ADMIN_EMAIL = "shingkinhei@gmail.com";
 const MAX_ROWS = 20;
@@ -51,7 +52,7 @@ function parseAuthLink(): { needsPassword: boolean; linkError: string | null } {
   };
 }
 
-type AdminTab = "weekly" | "allocation" | "songs" | "artists" | "schedule";
+type AdminTab = "weekly" | "allocation" | "songs" | "artists" | "duplicates" | "schedule";
 type PanelKey =
   | "pending"
   | "submissions"
@@ -65,6 +66,7 @@ type PanelKey =
   | "artistTypes"
   | "artistEditor"
   | "artistMapping"
+  | "duplicates"
   | "years"
   | "activeDates";
 
@@ -73,6 +75,7 @@ const TAB_PANELS: Record<AdminTab, PanelKey[]> = {
   allocation: ["future", "pins"],
   songs: ["songEditor", "songYear", "credits"],
   artists: ["artistTypes", "artistEditor", "artistMapping"],
+  duplicates: ["duplicates"],
   schedule: ["years", "activeDates"],
 };
 
@@ -185,6 +188,7 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
     artistTypes: true,
     artistEditor: false,
     artistMapping: false,
+    duplicates: true,
     years: false,
     activeDates: true,
   });
@@ -218,6 +222,9 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
       } else if (h === "#admin-artist-types") {
         setActiveTab("artists");
         setOpenPanels((p) => ({ ...p, artistTypes: true }));
+      } else if (h === "#admin-duplicates") {
+        setActiveTab("duplicates");
+        setOpenPanels((p) => ({ ...p, duplicates: true }));
       } else if (h === "#admin-active-dates") {
         setActiveTab("schedule");
         setOpenPanels((p) => ({ ...p, activeDates: true }));
@@ -1184,6 +1191,15 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
         <button
           type="button"
           role="tab"
+          aria-selected={activeTab === "duplicates"}
+          className={`tab-btn${activeTab === "duplicates" ? " active" : ""}`}
+          onClick={() => setActiveTab("duplicates")}
+        >
+          🧹 重複合併
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={activeTab === "schedule"}
           className={`tab-btn${activeTab === "schedule" ? " active" : ""}`}
           onClick={() => setActiveTab("schedule")}
@@ -1681,7 +1697,25 @@ export default function AdminClient({ section = "admin" }: { section?: "admin" |
         </>
       )}
 
-      {/* ==================== TAB 5: CHARTS & YEARS SCHEDULE ==================== */}
+      {/* ==================== TAB 5: DUPLICATES MERGER ==================== */}
+      {activeTab === "duplicates" && supabase && (
+        <AdminAccordion
+          id="admin-duplicates"
+          title="重複資料偵測與一鍵合併（歌曲・歌手・幕後）"
+          subtitle="自動掃描標點／空格／大小寫／合唱寫法差異，並支援手動揀選任意項目合併，保留全部入榜分數與幕後關聯"
+          open={openPanels.duplicates}
+          onToggle={() => togglePanel("duplicates")}
+        >
+          <DuplicateMerger
+            supabase={supabase}
+            songs={songs}
+            artists={artists}
+            onChanged={loadBase}
+          />
+        </AdminAccordion>
+      )}
+
+      {/* ==================== TAB 6: CHARTS & YEARS SCHEDULE ==================== */}
       {activeTab === "schedule" && (
         <>
           {sectionControls("schedule", `榜單與年份設定（${section === "settings" ? "3" : "2"} 個區塊）`)}

@@ -31,7 +31,8 @@ const ADMIN_LINKS = [
   { href: "/admin#admin-pins", label: "交榜 PIN 碼管理" },
   { href: "/admin#admin-songs", label: "歌曲管理" },
   { href: "/admin#admin-artists", label: "歌手管理" },
-  { href: "/admin#admin-active-dates", label: "榜單有效時間" },
+  { href: "/admin#admin-duplicates", label: "重複合併（歌／歌手／幕後）" },
+  { href: "/admin#admin-active-dates", label: "年度榜主名單" },
   { href: "/settings", label: "系統設定" },
 ];
 

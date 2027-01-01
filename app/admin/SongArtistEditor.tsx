@@ -195,7 +195,7 @@ export default function SongArtistEditor({
         s.normalized_title === normalizeTitle(newTitle) &&
         s.primary_artist_id === primary.id);
       if (clash) {
-        fail(`${primary.name} 已經有一首同名歌曲「${clash.title}」（#${clash.id}），改完會同佢重複，請先處理重複歌曲。`);
+        fail(`${primary.name} 已經有一首同名歌曲「${clash.title}」（#${clash.id}），改完會同佢重複；請到「🧹 重複合併」分頁一鍵合併兩首歌。`);
         return;
       }
 
@@ -277,7 +277,7 @@ export default function SongArtistEditor({
     const clash = artists.find((a) =>
       a.id !== artist.id && normalizeTitle(a.name) === normalizeTitle(newName));
     if (clash) {
-      fail(`已經有歌手叫「${clash.name}」（#${clash.id}），改名會重複；如要合併兩位歌手，請用歌手歌曲對應逐首轉移。`);
+      fail(`已經有歌手叫「${clash.name}」（#${clash.id}），改名會重複；請到「🧹 重複合併 → 重複歌手」一鍵合併兩位歌手。`);
       return;
     }
     setBusy(true); setError(null); setMessage(null);
